@@ -45,8 +45,8 @@ describe("activate", () => {
     for (const id of ids) expect(id.startsWith(`${manifest.id}.`)).toBe(true);
   });
 
-  it("is a Library extension that needs the thumbnail badge API", () => {
+  it("is a Library extension that needs api.library.isRawName", () => {
     expect(manifest.categories).toContain("library");
-    expect(manifest.minAppVersion).toBe("3.2.6");
+    expect(manifest.minAppVersion).toBe("3.2.9");
   });
 });

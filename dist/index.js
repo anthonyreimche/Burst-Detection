@@ -420,7 +420,7 @@ function D(e, { maxGapMs: t, minFrames: n }) {
 	}
 	return i.length > 0 && r.push(i), r.filter((e) => e.length >= n).sort((e, t) => w(e[0], t[0]));
 }
-function te(e, t, n) {
+function O(e, t, n) {
 	let r = [], i = [];
 	for (let a of e) {
 		let e = i[i.length - 1];
@@ -432,40 +432,31 @@ function te(e, t, n) {
 	}
 	return i.length > 0 && r.push(i), r;
 }
-function ne(e, { minFrames: t, maxFrames: n }) {
+function te(e, { minFrames: t, maxFrames: n }) {
 	return e.filter((e) => e.length >= t && e.length <= n);
 }
 //#endregion
 //#region src/keeper.ts
-var re = 4, ie = 2, ae = .9;
-function O(e) {
+var ne = 4, re = 2, ie = .9;
+function k(e) {
 	let t = Math.max(0, ...e.map((e) => Number.isFinite(e.sharpness) ? e.sharpness : 0)), n = /* @__PURE__ */ new Map();
 	for (let r of e) {
 		if (!Number.isFinite(r.sharpness)) {
 			n.set(r.id, 0);
 			continue;
 		}
-		let e = t > 0 ? r.sharpness / t : 1, i = Math.min(ae, re * r.clipHigh + ie * r.clipLow);
+		let e = t > 0 ? r.sharpness / t : 1, i = Math.min(ie, ne * r.clipHigh + re * r.clipLow);
 		n.set(r.id, e * (1 - i));
 	}
 	return n;
 }
-function oe(e) {
-	let t = e.filter((e) => e.flag !== "reject"), n = t.length > 0 ? t : e, r = n.filter((e) => e.flag === "pick"), i = Math.max(0, ...n.map((e) => e.rating)), a = r.length > 0 ? r : i > 0 ? n.filter((e) => e.rating === i) : n, o = O(e), s = a[0];
+function A(e) {
+	let t = e.filter((e) => e.flag !== "reject"), n = t.length > 0 ? t : e, r = n.filter((e) => e.flag === "pick"), i = Math.max(0, ...n.map((e) => e.rating)), a = r.length > 0 ? r : i > 0 ? n.filter((e) => e.rating === i) : n, o = k(e), s = a[0];
 	for (let e of a) (o.get(e.id) ?? 0) > (o.get(s.id) ?? 0) && (s = e);
 	return s.id;
 }
 //#endregion
 //#region src/time.ts
-var k = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/;
-function A(e) {
-	let t = e.dateTimeOriginal ? k.exec(e.dateTimeOriginal.trim()) : null;
-	if (!t) return null;
-	let [n, r, i, a, o, s] = t.slice(1).map(Number);
-	if (n < 1 || r < 1 || r > 12 || i < 1 || i > 31 || a > 23 || o > 59 || s > 59) return null;
-	let c = Date.UTC(n, r - 1, i, a, o, s), l = (e.subSecTimeOriginal ?? "").replace(/\D/g, "").slice(0, 3).padEnd(3, "0");
-	return c + Number(l);
-}
 function j(e) {
 	let t = [
 		e.cameraMake,
@@ -479,57 +470,23 @@ function M(e) {
 }
 //#endregion
 //#region src/engine.ts
-var N = /* @__PURE__ */ new Set([
-	"3fr",
-	"arw",
-	"cr2",
-	"cr3",
-	"crw",
-	"dcr",
-	"dng",
-	"erf",
-	"iiq",
-	"kdc",
-	"mef",
-	"mos",
-	"mrw",
-	"nef",
-	"nrw",
-	"orf",
-	"pef",
-	"raf",
-	"raw",
-	"rw2",
-	"rwl",
-	"sr2",
-	"srf",
-	"srw",
-	"x3f"
-]), P = 4e3, F = 16, I = 4;
-function L(e) {
+var N = 4e3, P = 16, F = 4;
+function I(e) {
 	let t = e.lastIndexOf(".");
-	return t < 0 ? {
-		base: e,
-		extension: ""
-	} : {
-		base: e.slice(0, t),
-		extension: e.slice(t + 1).toLowerCase()
-	};
+	return t < 0 ? e : e.slice(0, t);
 }
-function R(e) {
+function L(e, t) {
 	if (e.copyOf) return null;
-	let t = A(e.exif);
-	if (t === null) return null;
-	let { base: n, extension: r } = L(e.filename);
-	return {
+	let n = t.captureTime(e.exif);
+	return n === null ? null : {
 		id: e.id,
 		camera: j(e.exif),
-		timeMs: t,
-		stem: `${e.folder}/${n}`.toLowerCase(),
-		raw: N.has(r)
+		timeMs: n,
+		stem: `${e.folder}/${I(e.filename)}`.toLowerCase(),
+		raw: t.isRaw(e.filename)
 	};
 }
-async function z(e, t, n, r, i) {
+async function R(e, t, n, r, i) {
 	let a = 0, o = 0;
 	return await Promise.all(Array.from({ length: Math.min(t, e.length) }, async () => {
 		for (; a < e.length;) {
@@ -539,16 +496,16 @@ async function z(e, t, n, r, i) {
 		}
 	})), !r.cancelled();
 }
-async function B(e, t) {
+async function z(e, t) {
 	let n = /* @__PURE__ */ new Map(), r = [];
 	for (let t = 0; t < e.photos.length; t++) {
-		if (t > 0 && t % P === 0) {
+		if (t > 0 && t % N === 0) {
 			if (e.cancelled()) return null;
 			await e.yieldToUi();
 		}
 		let i = e.photos[t];
 		n.set(i.id, i);
-		let a = R(i);
+		let a = L(i, e);
 		a && r.push(a);
 	}
 	if (e.cancelled()) return null;
@@ -556,7 +513,7 @@ async function B(e, t) {
 		maxGapMs: t.maxGapMs,
 		minFrames: t.minFrames
 	}), a = i.flat(), o = /* @__PURE__ */ new Map(), s = 0;
-	if (e.onProgress(0, a.length), !await z(a, I, F, e, async (t) => {
+	if (e.onProgress(0, a.length), !await R(a, F, P, e, async (t) => {
 		let r = n.get(t.id);
 		o.set(t.id, r ? await e.analyze(r) : null), e.onProgress(++s, a.length);
 	})) return null;
@@ -564,12 +521,12 @@ async function B(e, t) {
 		let n = o.get(e.id), r = o.get(t.id);
 		return n && r ? v(n.signature, r.signature) : null;
 	};
-	return ne(i.flatMap((e) => te(e, c, t.maxSceneDistance)), {
+	return te(i.flatMap((e) => O(e, c, t.maxSceneDistance)), {
 		minFrames: t.minFrames,
 		maxFrames: t.maxFrames
-	}).map((e) => V(e, n, o));
+	}).map((e) => B(e, n, o));
 }
-function V(e, t, n) {
+function B(e, t, n) {
 	let r = e.map((e) => {
 		let r = t.get(e.id), i = n.get(e.id);
 		return {
@@ -580,7 +537,7 @@ function V(e, t, n) {
 			rating: r?.rating ?? 0,
 			flag: r?.flag ?? "none"
 		};
-	}), i = O(r);
+	}), i = k(r);
 	return {
 		id: e[0].id,
 		frames: e.map((e) => ({
@@ -589,19 +546,19 @@ function V(e, t, n) {
 			timeMs: e.timeMs,
 			score: i.get(e.id) ?? 0
 		})),
-		keeperId: oe(r),
+		keeperId: A(r),
 		startMs: e[0].timeMs,
 		endMs: e[e.length - 1].timeMs
 	};
 }
 //#endregion
 //#region src/settings.ts
-var H = {
+var V = {
 	off: 64,
 	relaxed: 28,
 	normal: 20,
 	strict: 14
-}, U = [
+}, H = [
 	{
 		key: "maxGapSeconds",
 		label: "Longest gap between frames (seconds)",
@@ -656,22 +613,22 @@ var H = {
 		]
 	}
 ];
-function W(e, t) {
+function U(e, t) {
 	return Number.isFinite(e) ? e : t;
 }
-function G(e) {
-	let t = W(e("maxGapSeconds", 1), 1), n = Math.max(2, Math.round(W(e("minFrames", 3), 3))), r = Math.max(n, Math.round(W(e("maxFrames", 120), 120)));
+function W(e) {
+	let t = U(e("maxGapSeconds", 1), 1), n = Math.max(2, Math.round(U(e("minFrames", 3), 3))), r = Math.max(n, Math.round(U(e("maxFrames", 120), 120)));
 	return {
 		maxGapMs: Math.max(1, Math.round(t * 1e3)),
 		minFrames: n,
 		maxFrames: r,
-		maxSceneDistance: H[e("sceneGuard", "normal")] ?? H.normal
+		maxSceneDistance: V[e("sceneGuard", "normal")] ?? V.normal
 	};
 }
 //#endregion
 //#region src/session.ts
-var K = "burst-detection", se = `${K}.only-bursts`, q = `${K}.sort`;
-function ce(t) {
+var G = "burst-detection", K = `${G}.only-bursts`, q = `${G}.sort`;
+function J(t) {
 	let a = t.stores.useCatalogStore, o = t.stores.create()(() => ({
 		busy: !1,
 		progress: null,
@@ -701,11 +658,11 @@ function ce(t) {
 	function _() {
 		let { bursts: e, index: n, onlyBursts: a } = o.getState();
 		t.registerGridFilter({
-			id: se,
+			id: K,
 			test: a ? (e) => n.has(e.id) : () => !0,
 			reads: a ? ["id"] : []
 		});
-		let s = i(r(e), (e) => A(e.exif) ?? M(e.dateCreated));
+		let s = i(r(e), (e) => t.library.captureTimeMs(e.exif) ?? M(e.dateCreated));
 		t.registerLibrarySort({
 			id: q,
 			label: "Burst",
@@ -730,8 +687,10 @@ function ce(t) {
 			try {
 				let e = a.getState().photos;
 				u = e.length;
-				let r = await B({
+				let r = await z({
 					photos: e,
+					isRaw: (e) => t.library.isRawName(e),
+					captureTime: (e) => t.library.captureTimeMs(e),
 					analyze: (e) => p(e),
 					yieldToUi: () => new Promise((e) => setTimeout(e, 0)),
 					onProgress: (e, t) => o.setState({
@@ -742,7 +701,7 @@ function ce(t) {
 						status: "Measuring frames…"
 					}),
 					cancelled: () => c
-				}, G((e, n) => t.settings.get(e, n)));
+				}, W((e, n) => t.settings.get(e, n)));
 				if (r === null) {
 					o.setState({ status: "Stopped." });
 					return;
@@ -824,15 +783,15 @@ function ce(t) {
 }
 //#endregion
 //#region src/index.tsx
-var J = `${K}.panel`, Y = `${K}.badge`, X = `${K}.scan`, Z = {
-	select: `${K}.menu-select`,
-	keep: `${K}.menu-keep`,
-	stack: `${K}.menu-stack`
-}, Q = null;
-function le(e) {
+var Y = `${G}.panel`, X = `${G}.badge`, Z = `${G}.scan`, Q = {
+	select: `${G}.menu-select`,
+	keep: `${G}.menu-keep`,
+	stack: `${G}.menu-stack`
+}, $ = null;
+function ae(e) {
 	s(e);
-	let t = ce(e);
-	Q = t;
+	let t = J(e);
+	$ = t;
 	function n({ photo: n }) {
 		let r = t.store((e) => e.index.get(n.id));
 		if (!r) return null;
@@ -844,7 +803,7 @@ function le(e) {
 		r && i && n(r, i.id);
 	};
 	e.registerPanel({
-		id: J,
+		id: Y,
 		title: "Bursts",
 		component: () => /* @__PURE__ */ a.createElement(p, { session: t }),
 		defaultDock: {
@@ -855,17 +814,17 @@ function le(e) {
 			height: 420
 		}
 	}), e.registerThumbnailBadge({
-		id: Y,
+		id: X,
 		component: n,
 		order: 120
 	}), e.registerGridMenuItem({
-		id: Z.select,
+		id: Q.select,
 		label: "Select burst",
 		order: 210,
 		enabled: r,
 		onClick: (e) => i(e, (e) => t.select(e))
 	}), e.registerGridMenuItem({
-		id: Z.keep,
+		id: Q.keep,
 		label: "Keep this frame, reject the rest of its burst",
 		order: 211,
 		enabled: r,
@@ -873,13 +832,13 @@ function le(e) {
 			t.choose(e, n), t.keep(e);
 		})
 	}), e.registerGridMenuItem({
-		id: Z.stack,
+		id: Q.stack,
 		label: "Stack burst behind its best frame",
 		order: 212,
 		enabled: r,
 		onClick: (e) => i(e, (e) => void t.stack(e))
 	}), e.registerKeybinding({
-		id: X,
+		id: Z,
 		label: "Find bursts",
 		category: "Library",
 		defaultCombo: "Ctrl+Alt+B",
@@ -892,13 +851,13 @@ function le(e) {
 			"sequence",
 			"culling"
 		],
-		fields: U
+		fields: H
 	});
 }
-function $() {
-	Q?.dispose(), Q = null;
+function oe() {
+	$?.dispose(), $ = null;
 }
 //#endregion
-export { Y as BADGE_ID, X as KEYBINDING_ID, Z as MENU_IDS, J as PANEL_ID, le as activate, $ as deactivate };
+export { X as BADGE_ID, Z as KEYBINDING_ID, Q as MENU_IDS, Y as PANEL_ID, ae as activate, oe as deactivate };
 
 //# sourceMappingURL=index.js.map

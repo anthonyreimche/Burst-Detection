@@ -7,6 +7,11 @@
 import { describe, expect, it } from "vitest";
 import { scanBursts, toShot, type EnginePhoto, type ScanDeps, type ScanOptions } from "../src/engine";
 import { analyzeGray, type Analysis } from "../src/sharpness";
+import { captureTimeMs as captureTime } from "./support/capture-time";
+
+/** Core's rule, as api.library.isRawName answers it, for the names these tests use. */
+const isRaw = (name: string): boolean => /[.](nef|arw)$/i.test(name);
+const reads = { isRaw, captureTime };
 
 const OPTIONS: ScanOptions = { maxGapMs: 1000, minFrames: 3, maxFrames: 100, maxSceneDistance: 20 };
 
@@ -45,6 +50,8 @@ function deps(photos: EnginePhoto[], sharpness: Record<string, number | null> = 
   const progress: [number, number][] = [];
   const d: ScanDeps = {
     photos,
+    isRaw,
+    captureTime,
     analyze: async (p) => {
       analyzed.push(p.id);
       running++;
@@ -158,14 +165,25 @@ describe("scanBursts", () => {
 
 describe("toShot", () => {
   it("names the shot by folder and file name without extension, and knows a RAW", () => {
-    const shot = toShot(photo("x", 0, { filename: "IMG_9.NEF", folder: "Trip/Day1" }))!;
+    const shot = toShot(photo("x", 0, { filename: "IMG_9.NEF", folder: "Trip/Day1" }), reads)!;
     expect(shot.stem).toBe("trip/day1/img_9");
     expect(shot.raw).toBe(true);
-    expect(toShot(photo("y", 0, { filename: "IMG_9.JPG" }))!.raw).toBe(false);
+    expect(toShot(photo("y", 0, { filename: "IMG_9.JPG" }), reads)!.raw).toBe(false);
+  });
+
+  it("takes which files are RAW from the rule it is given, by the whole file name", () => {
+    const asked: string[] = [];
+    const rule = (name: string) => {
+      asked.push(name);
+      return name.endsWith(".XYZ");
+    };
+    expect(toShot(photo("x", 0, { filename: "IMG_9.XYZ" }), { isRaw: rule, captureTime })!.raw).toBe(true);
+    expect(toShot(photo("y", 0, { filename: "IMG_9.NEF" }), { isRaw: rule, captureTime })!.raw).toBe(false);
+    expect(asked).toEqual(["IMG_9.XYZ", "IMG_9.NEF"]);
   });
 
   it("is null for a virtual copy and for a photo with no time", () => {
-    expect(toShot(photo("c", 0, { copyOf: "x" }))).toBeNull();
-    expect(toShot(photo("n", 0, {}, { dateTimeOriginal: undefined }))).toBeNull();
+    expect(toShot(photo("c", 0, { copyOf: "x" }), reads)).toBeNull();
+    expect(toShot(photo("n", 0, {}, { dateTimeOriginal: undefined }), reads)).toBeNull();
   });
 });

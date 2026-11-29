@@ -1,7 +1,7 @@
 {
   "id": "burst-detection",
   "name": "Burst Detection",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Find bursts in your Library, frames shot in quick succession, and suggest the sharpest, best exposed frame of each. Show only bursts, sort them together, stack a burst behind its best frame, or flag the rest as rejects.",
   "author": "Anthony Reimche",
   "main": "dist/index.js",
@@ -10,5 +10,5 @@
   "keywords": ["burst", "bursts", "continuous", "sequence", "culling", "sharpest", "best frame", "keeper", "stack", "library"],
   "repository": "anthonyreimche/Burst-Detection",
   "worksWith": ["anthonyreimche/Library"],
-  "minAppVersion": "3.2.6"
+  "minAppVersion": "3.2.9"
 }

@@ -32,6 +32,6 @@ npm install
 npm run check    # typecheck, build, then test
 ```
 
-Needs Safelight 3.2.6 (thumbnail badges; stacks and `api.catalog.readPreview` came earlier). Install **Developer Tools** from the Extensions store to load it from this folder; Safelight reads `dist/index.js`.
+Needs Safelight 3.2.9 (`api.library.isRawName`, which tells a RAW from its JPEG, and `api.library.captureTimeMs`, which reads when each frame was taken; thumbnail badges came in 3.2.6). Install **Developer Tools** from the Extensions store to load it from this folder; Safelight reads `dist/index.js`.
 
 GPL-3.0-or-later.

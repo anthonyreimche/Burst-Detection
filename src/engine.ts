@@ -8,7 +8,7 @@ import { chooseBursts, collapseCompanions, groupByTime, splitAtSceneChanges, typ
 import { chooseKeeper, frameScores, type Measured } from "./keeper";
 import type { CatalogPhoto } from "./safelight";
 import { signatureDistance, type Analysis } from "./sharpness";
-import { cameraKey, captureTimeMs } from "./time";
+import { cameraKey } from "./time";
 
 /** What the scan reads of a photo. */
 export type EnginePhoto = Pick<CatalogPhoto, "id" | "filename" | "folder" | "rating" | "flag" | "exif"> & { copyOf?: string };
@@ -23,6 +23,10 @@ export interface ScanOptions {
 
 export interface ScanDeps {
   photos: readonly EnginePhoto[];
+  /** Whether a file of this name is a RAW: Safelight's own rule (api.library.isRawName). */
+  isRaw(filename: string): boolean;
+  /** When a photo was taken: Safelight's reading of its EXIF (api.library.captureTimeMs). */
+  captureTime(exif: EnginePhoto["exif"]): number | null;
   /** Measure one photo's stored preview; null when it has none or can't be read. */
   analyze(photo: EnginePhoto): Promise<Analysis | null>;
   yieldToUi(): Promise<void>;
@@ -48,31 +52,26 @@ export interface Burst {
   endMs: number;
 }
 
-const RAW_EXTENSIONS = new Set([
-  "3fr", "arw", "cr2", "cr3", "crw", "dcr", "dng", "erf", "iiq", "kdc", "mef", "mos", "mrw", "nef", "nrw", "orf", "pef", "raf", "raw", "rw2", "rwl", "sr2", "srf", "srw", "x3f",
-]);
-
 const SHOTS_PER_YIELD = 4000;
 const MEASURES_PER_YIELD = 16;
 const MEASURE_CONCURRENCY = 4;
 
-function splitName(filename: string): { base: string; extension: string } {
+function baseName(filename: string): string {
   const dot = filename.lastIndexOf(".");
-  return dot < 0 ? { base: filename, extension: "" } : { base: filename.slice(0, dot), extension: filename.slice(dot + 1).toLowerCase() };
+  return dot < 0 ? filename : filename.slice(0, dot);
 }
 
 /** The photo as grouping sees it; null for a virtual copy (its master is the shot) or a photo with no capture time. */
-export function toShot(photo: EnginePhoto): Shot | null {
+export function toShot(photo: EnginePhoto, reads: Pick<ScanDeps, "isRaw" | "captureTime">): Shot | null {
   if (photo.copyOf) return null;
-  const timeMs = captureTimeMs(photo.exif);
+  const timeMs = reads.captureTime(photo.exif);
   if (timeMs === null) return null;
-  const { base, extension } = splitName(photo.filename);
   return {
     id: photo.id,
     camera: cameraKey(photo.exif),
     timeMs,
-    stem: `${photo.folder}/${base}`.toLowerCase(),
-    raw: RAW_EXTENSIONS.has(extension),
+    stem: `${photo.folder}/${baseName(photo.filename)}`.toLowerCase(),
+    raw: reads.isRaw(photo.filename),
   };
 }
 
@@ -111,7 +110,7 @@ export async function scanBursts(deps: ScanDeps, options: ScanOptions): Promise<
     }
     const photo = deps.photos[i];
     byId.set(photo.id, photo);
-    const shot = toShot(photo);
+    const shot = toShot(photo, deps);
     if (shot) shots.push(shot);
   }
   if (deps.cancelled()) return null;

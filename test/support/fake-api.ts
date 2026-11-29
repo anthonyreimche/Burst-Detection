@@ -7,6 +7,7 @@
 
 import * as React from "react";
 import { create } from "zustand";
+import { captureTimeMs } from "./capture-time";
 import type {
   ButtonProps,
   CardProps,
@@ -65,6 +66,8 @@ export interface Rig {
   sorts: LibrarySortContribution[];
   /** Everything the extension asked the catalogue to do, in order. */
   calls: string[];
+  /** Every file name the extension asked api.library.isRawName about. */
+  rawAsked: string[];
   /** Answer to the next confirmation dialogue. */
   confirm: { answer: boolean; asked: ConfirmDialogOptions[]; onAsk?: () => void };
   /** Hold every preview read until the returned function is called. */
@@ -81,6 +84,7 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
   const filters: GridFilterContribution[] = [];
   const sorts: LibrarySortContribution[] = [];
   const calls: string[] = [];
+  const rawAsked: string[] = [];
   const confirm: Rig["confirm"] = { answer: true, asked: [] };
   const gate: { promise: Promise<void> | null } = { promise: null };
   let values: Record<string, unknown> = {};
@@ -124,6 +128,13 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
     registerGridFilter: (c: GridFilterContribution) => void filters.push(c),
     registerLibrarySort: (c: LibrarySortContribution) => void sorts.push(c),
     settings: { get: <T>(key: string, fallback: T): T => (key in values ? (values[key] as T) : fallback) },
+    library: {
+      captureTimeMs,
+      isRawName: (name: string) => {
+        rawAsked.push(name);
+        return /[.](nef|arw|cr3|raf|dng)$/i.test(name);
+      },
+    },
     stores: { useCatalogStore: catalog, useUIStore: ui, create },
     catalog: {
       readPreview: async () => {
@@ -162,6 +173,7 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
     filters,
     sorts,
     calls,
+    rawAsked,
     confirm,
     hold: () => {
       let release!: () => void;

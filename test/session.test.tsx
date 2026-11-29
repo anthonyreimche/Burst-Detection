@@ -34,6 +34,11 @@ afterEach(() => {
 });
 
 describe("a scan", () => {
+  it("asks Safelight which files are RAW, by each photo's file name", async () => {
+    await scanned();
+    expect([...rig.rawAsked].sort()).toEqual(photos.map((p) => p.filename).sort());
+  });
+
   it("finds the bursts and lists each with its frames", async () => {
     await scanned();
     expect(screen.getAllByText(/3 frames/)).toHaveLength(2);

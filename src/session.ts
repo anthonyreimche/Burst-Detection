@@ -10,7 +10,7 @@ import { scanBursts, type Burst, type EnginePhoto } from "./engine";
 import { buildIndex, burstSortKeys, compareByBurst, effectiveKeeper, type BurstInfo, type KeeperChoices } from "./model";
 import type { AppStore, CatalogPhoto, FlagStatus, SafelightAPI } from "./safelight";
 import { scanOptionsFrom } from "./settings";
-import { captureTimeMs, wallClockMs } from "./time";
+import { wallClockMs } from "./time";
 
 export const EXTENSION_ID = "burst-detection";
 export const FILTER_ID = `${EXTENSION_ID}.only-bursts`;
@@ -95,7 +95,7 @@ export function createSession(api: SafelightAPI): Session {
       test: onlyBursts ? (photo) => index.has(photo.id) : () => true,
       reads: onlyBursts ? ["id"] : [],
     });
-    const compare = compareByBurst(burstSortKeys(bursts), (photo: CatalogPhoto) => captureTimeMs(photo.exif) ?? wallClockMs(photo.dateCreated));
+    const compare = compareByBurst(burstSortKeys(bursts), (photo: CatalogPhoto) => api.library.captureTimeMs(photo.exif) ?? wallClockMs(photo.dateCreated));
     api.registerLibrarySort({ id: SORT_ID, label: "Burst", compare, reads: ["exif", "dateCreated"] });
   }
 
@@ -118,6 +118,8 @@ export function createSession(api: SafelightAPI): Session {
       const found = await scanBursts(
         {
           photos,
+          isRaw: (filename) => api.library.isRawName(filename),
+          captureTime: (exif) => api.library.captureTimeMs(exif),
           analyze: (photo) => analyzer(photo),
           yieldToUi: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
           onProgress: (done, total) => store.setState({ progress: { done, total }, status: "Measuring frames…" }),
