@@ -4,10 +4,10 @@
 // as unreadable: the burst still forms and suggests its first frame.
 
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BADGE_ID, MENU_IDS, PANEL_ID, activate, deactivate } from "../src/index";
-import { FILTER_ID, SORT_ID } from "../src/session";
+import { COVER_SETTLE_MS, FILTER_ID, SORT_ID } from "../src/session";
 import { fakeApi, photo, type Rig } from "./support/fake-api";
 
 const photos = [photo("a", 0), photo("b", 0.2), photo("c", 0.4), photo("lone", 60), photo("d", 120), photo("e", 120.3), photo("f", 120.6)];
@@ -39,25 +39,36 @@ describe("a scan", () => {
     expect([...rig.rawAsked].sort()).toEqual(photos.map((p) => p.filename).sort());
   });
 
-  it("finds the bursts and lists each with its frames", async () => {
+  it("finds the bursts and lists each with its frames as Library thumbnails", async () => {
     await scanned();
     expect(screen.getAllByText(/3 frames/)).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: /^Frame \d/ })).toHaveLength(6);
+    const strips = screen.getAllByRole("listbox", { name: "Frames of this burst" });
+    expect(strips).toHaveLength(2);
+    expect(within(strips[0]).getAllByRole("option").map((o) => o.getAttribute("data-photo-id"))).toEqual(["a", "b", "c"]);
+    expect(screen.getAllByRole("option")).toHaveLength(6);
   });
 
   it("marks the first frame as the keeper when previews can't be measured", async () => {
     await scanned();
-    const frames = screen.getAllByRole("button", { name: /^Frame \d/ });
-    expect(frames[0].getAttribute("aria-pressed")).toBe("true");
-    expect(frames[1].getAttribute("aria-pressed")).toBe("false");
+    const frames = screen.getAllByRole("option");
+    expect(frames[0].getAttribute("aria-selected")).toBe("true");
+    expect(frames[1].getAttribute("aria-selected")).toBe("false");
   });
 
   it("changes the keeper when another frame is clicked", async () => {
     await scanned();
-    const frames = screen.getAllByRole("button", { name: /^Frame \d/ });
-    fireEvent.click(frames[2]);
-    expect(frames[2].getAttribute("aria-pressed")).toBe("true");
-    expect(frames[0].getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getAllByRole("option")[2]);
+    const frames = screen.getAllByRole("option");
+    expect(frames[2].getAttribute("aria-selected")).toBe("true");
+    expect(frames[0].getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("tells assistive tech whether Only bursts is on", async () => {
+    await scanned();
+    const toggle = () => screen.getByRole("button", { name: "Only bursts" });
+    expect(toggle().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle());
+    expect(toggle().getAttribute("aria-pressed")).toBe("true");
   });
 
   it("lets Only bursts hide the photos outside every burst", async () => {
@@ -88,9 +99,16 @@ describe("a scan", () => {
     const { container, rerender } = render(<Badge photo={photos[1]} />);
     expect(container.textContent).toBe("2/3");
     rerender(<Badge photo={photos[0]} />);
-    expect(container.textContent).toBe("★ 1/3");
+    expect(container.textContent).toBe("★\u00a01/3");
     rerender(<Badge photo={photos[3]} />);
     expect(container.textContent).toBe("");
+  });
+
+  it("keeps the keeper's badge on one line however large the text: the star and the place never part", async () => {
+    await scanned();
+    const Badge = rig.badges.find((b) => b.id === BADGE_ID)!.component;
+    const { container } = render(<Badge photo={photos[0]} />);
+    expect(container.textContent).not.toContain(" ");
   });
 });
 
@@ -134,10 +152,77 @@ describe("the actions", () => {
     expect(rig.calls).toContain("flag reject a,c");
   });
 
+  it("keeps the right-clicked frame only when the menu targets a single frame", async () => {
+    await scanned();
+    const keep = rig.menuItems.find((m) => m.id === MENU_IDS.keep)!;
+    expect(keep.enabled!(["a", "b", "c"])).toBe(false);
+    keep.onClick(["a", "b", "c"]);
+    await Promise.resolve();
+    expect(rig.calls.some((c) => c.startsWith("flag"))).toBe(false);
+    expect(keep.enabled!(["c"])).toBe(true);
+  });
+
+  it("greys Keep this frame when the menu targets a photo outside every burst, which may be the one right-clicked", async () => {
+    await scanned();
+    const keep = rig.menuItems.find((m) => m.id === MENU_IDS.keep)!;
+    expect(keep.enabled!(["lone", "c"])).toBe(false);
+    keep.onClick(["lone", "c"]);
+    await Promise.resolve();
+    expect(rig.calls.some((c) => c.startsWith("flag"))).toBe(false);
+  });
+
+  it("offers Select and Stack when any targeted photo is in a burst", async () => {
+    await scanned();
+    const select = rig.menuItems.find((m) => m.id === MENU_IDS.select)!;
+    expect(select.enabled!(["lone", "e"])).toBe(true);
+    select.onClick(["lone", "e"]);
+    expect(rig.calls).toContain("select d,e,f");
+  });
+
   it("opens a frame in Develop", async () => {
     await scanned();
-    fireEvent.click(screen.getAllByTitle("Open in Develop")[0]);
+    fireEvent.doubleClick(screen.getAllByRole("option")[0]);
     expect(rig.calls).toEqual(expect.arrayContaining(["open a", "goto develop"]));
+  });
+
+  it("leaves the keeper alone when a frame is double-clicked to open it", async () => {
+    await scanned();
+    const doubleClick = (el: HTMLElement) => {
+      fireEvent.click(el, { detail: 1 });
+      fireEvent.click(el, { detail: 2 });
+      fireEvent.doubleClick(el, { detail: 2 });
+    };
+    doubleClick(screen.getAllByRole("option")[2]);
+    expect(rig.calls).toEqual(expect.arrayContaining(["open c", "goto develop"]));
+    expect(screen.getAllByRole("option").map((o) => o.getAttribute("aria-selected")).slice(0, 3)).toEqual(["true", "false", "false"]);
+
+    fireEvent.click(screen.getAllByRole("option")[1], { detail: 1 });
+    doubleClick(screen.getAllByRole("option")[2]);
+    expect(screen.getAllByRole("option").map((o) => o.getAttribute("aria-selected")).slice(0, 3)).toEqual(["false", "true", "false"]);
+  });
+
+  it("makes each burst's keeper a tab stop that Enter opens in Develop", async () => {
+    await scanned();
+    const tabs = () => screen.getAllByRole("option").map((o) => o.tabIndex);
+    expect(tabs()).toEqual([0, -1, -1, 0, -1, -1]);
+    fireEvent.click(screen.getAllByRole("option")[2], { detail: 1 });
+    expect(tabs()).toEqual([-1, -1, 0, 0, -1, -1]);
+    fireEvent.keyDown(screen.getAllByRole("option")[2], { key: "Enter" });
+    expect(rig.calls).toEqual(expect.arrayContaining(["open c", "goto develop"]));
+  });
+});
+
+describe("keeping the panel quick", () => {
+  it("leaves the frame tiles alone while a rescan reports its progress", async () => {
+    await scanned();
+    const release = rig.hold();
+    const before = rig.renders.thumbnail;
+    fireEvent.click(screen.getByRole("button", { name: /Find bursts again/ }));
+    await screen.findByRole("button", { name: "Stop" });
+    expect(rig.renders.thumbnail).toBe(before);
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Find bursts again/ }).hasAttribute("disabled")).toBe(false));
+    expect(rig.renders.thumbnail - before).toBeLessThanOrEqual(6);
   });
 });
 
@@ -169,6 +254,13 @@ describe("keeping the results honest", () => {
     expect(screen.queryByRole("button", { name: "Only bursts" })).toBeNull();
   });
 
+  it("doesn't call the Library changed for a virtual copy, which no burst holds", async () => {
+    await scanned();
+    React.act(() => rig.api.stores.useCatalogStore.setState({ photos: [...rig.api.stores.useCatalogStore.getState().photos, photo("copy", 0, { copyOf: "a" })] }));
+    await Promise.resolve();
+    expect(screen.queryByText(/changed since/)).toBeNull();
+  });
+
   it("says when the Library has changed since the scan", async () => {
     await scanned();
     expect(screen.queryByText(/changed since/)).toBeNull();
@@ -176,6 +268,14 @@ describe("keeping the results honest", () => {
     expect(await screen.findByText(/changed since/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Find bursts again/ }));
     await waitFor(() => expect(screen.queryByText(/changed since/)).toBeNull());
+  });
+
+  it("keeps the frames the person chose when bursts are found again", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("option")[2], { detail: 1 });
+    fireEvent.click(screen.getByRole("button", { name: /Find bursts again/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Find bursts again/ }).hasAttribute("disabled")).toBe(false));
+    expect(screen.getAllByRole("option").map((o) => o.getAttribute("aria-selected"))).toEqual(["false", "false", "true", "true", "false", "false"]);
   });
 
   it("flags nothing from results that a new scan replaced while the person was confirming", async () => {
@@ -188,6 +288,235 @@ describe("keeping the results honest", () => {
   });
 });
 
+describe("following the Library after a scan", () => {
+  const flag = (ids: string[], status: "pick" | "reject" | "none") => React.act(() => rig.api.stores.useCatalogStore.getState().applyFlag(ids, status));
+  const keepers = () => screen.getAllByRole("option").map((o) => o.getAttribute("aria-selected"));
+  const stackOf = (id: string) => rig.api.catalog.stackOf(id);
+  // A cover move asked for by a click waits out a double-click first.
+  const settled = { timeout: COVER_SETTLE_MS + 1000 };
+
+  it("suggests a frame flagged pick after the scan, and stacks the burst behind it", async () => {
+    await scanned();
+    await flag(["c"], "pick");
+    expect(keepers().slice(0, 3)).toEqual(["false", "false", "true"]);
+    const Badge = rig.badges.find((b) => b.id === BADGE_ID)!.component;
+    const { container } = render(<Badge photo={photos[2]} />);
+    expect(container.textContent).toBe("★\u00a03/3");
+    fireEvent.click(screen.getAllByRole("button", { name: "Stack" })[0]);
+    await waitFor(() => expect(rig.calls).toContain("stack a,b,c cover c"));
+  });
+
+  it("goes back to the earlier suggestion when the flag is taken off, and passes over a frame rejected since", async () => {
+    await scanned();
+    await flag(["c"], "pick");
+    await flag(["c"], "none");
+    expect(keepers().slice(0, 3)).toEqual(["true", "false", "false"]);
+    await flag(["a"], "reject");
+    expect(keepers().slice(0, 3)).toEqual(["false", "true", "false"]);
+  });
+
+  it("follows flags without calling the Library changed: the results are still current", async () => {
+    await scanned();
+    await flag(["b"], "pick");
+    expect(screen.queryByText(/changed since/)).toBeNull();
+  });
+
+  it("moves the cover of a burst it stacked to the frame chosen since", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("button", { name: "Stack" })[0]);
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("a"));
+    fireEvent.click(screen.getAllByRole("option")[1], { detail: 1 });
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("b"), settled);
+    expect(stackOf("a")?.ids).toEqual(["a", "b", "c"]);
+  });
+
+  it("moves a stacked burst's cover when a flag moves the suggestion", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("button", { name: "Stack" })[1]);
+    await waitFor(() => expect(stackOf("d")?.cover).toBe("d"));
+    await flag(["f"], "pick");
+    await waitFor(() => expect(stackOf("d")?.cover).toBe("f"));
+  });
+
+  it("keeps a stack the person opened open when its cover moves, so the frame they were on stays in view", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("button", { name: "Stack" })[0]);
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("a"));
+    const opened = stackOf("a")!.stackId;
+    React.act(() => rig.api.stores.useUIStore.getState().toggleStack(opened));
+    fireEvent.click(screen.getAllByRole("option")[1], { detail: 1 });
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("b"), settled);
+    await waitFor(() => expect(rig.api.stores.useUIStore.getState().expandedStacks.has(stackOf("a")!.stackId)).toBe(true), settled);
+    expect(rig.api.stores.useUIStore.getState().expandedStacks.has(opened)).toBe(false);
+  });
+
+  it("leaves a closed stack closed when its cover moves", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("button", { name: "Stack" })[0]);
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("a"));
+    fireEvent.click(screen.getAllByRole("option")[1], { detail: 1 });
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("b"), settled);
+    expect(rig.api.stores.useUIStore.getState().expandedStacks.size).toBe(0);
+  });
+
+  it("leaves the cover the person set alone on the first scan, as after reopening the project: the suggestion hasn't moved", async () => {
+    rig = fakeApi(photos);
+    await rig.api.catalog.setStack(["a", "b", "c"], { cover: "b" });
+    const made = rig.calls.length;
+    activate(rig.api);
+    const Panel = rig.panels[0].component;
+    render(<Panel />);
+    fireEvent.click(screen.getByRole("button", { name: /Find bursts/ }));
+    await waitFor(() => expect(screen.getByText(/2 bursts, 6 frames/)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Find bursts again/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Find bursts again/ }).hasAttribute("disabled")).toBe(false));
+    await new Promise((resolve) => setTimeout(resolve, COVER_SETTLE_MS + 50));
+    expect(rig.calls.slice(made).some((c) => c.startsWith("stack"))).toBe(false);
+    expect(stackOf("a")?.cover).toBe("b");
+  });
+
+  it("still moves that cover once a flag moves the suggestion after the first scan", async () => {
+    rig = fakeApi(photos);
+    await rig.api.catalog.setStack(["a", "b", "c"], { cover: "b" });
+    activate(rig.api);
+    const Panel = rig.panels[0].component;
+    render(<Panel />);
+    fireEvent.click(screen.getByRole("button", { name: /Find bursts/ }));
+    await waitFor(() => expect(screen.getByText(/2 bursts, 6 frames/)).toBeTruthy());
+    await flag(["c"], "pick");
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("c"));
+  });
+
+  it("opens a closed stack whose selected cover moves, so the selected photo stays in view", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("button", { name: "Stack" })[0]);
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("a"));
+    React.act(() => rig.api.stores.useCatalogStore.setState({ selectedIds: new Set(["a"]) }));
+    await flag(["a"], "reject");
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("b"));
+    await waitFor(() => expect(rig.api.stores.useUIStore.getState().expandedStacks.has(stackOf("a")!.stackId)).toBe(true));
+  });
+
+  it("leaves a closed stack closed when the selection still shows on its new cover", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("button", { name: "Stack" })[0]);
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("a"));
+    React.act(() => rig.api.stores.useCatalogStore.setState({ selectedIds: new Set(["a", "b", "c"]) }));
+    await flag(["a"], "reject");
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("b"));
+    expect(rig.api.stores.useUIStore.getState().expandedStacks.size).toBe(0);
+  });
+
+  it("leaves the stack untouched when a frame is double-clicked to open it: the keeper ends where it was", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("button", { name: "Stack" })[0]);
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("a"));
+    const stackId = stackOf("a")!.stackId;
+    const made = rig.calls.length;
+    const tile = screen.getAllByRole("option")[2];
+    fireEvent.click(tile, { detail: 1 });
+    // A person's second click comes a moment after the first.
+    await React.act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+    fireEvent.click(tile, { detail: 2 });
+    fireEvent.doubleClick(tile, { detail: 2 });
+    await new Promise((resolve) => setTimeout(resolve, COVER_SETTLE_MS + 50));
+    expect(rig.calls.slice(made).filter((c) => c.startsWith("stack"))).toEqual([]);
+    expect(stackOf("a")?.stackId).toBe(stackId);
+    expect(stackOf("a")?.cover).toBe("a");
+  });
+
+  it("moves the cover to the frame clicked even when it is already the keeper", async () => {
+    await scanned();
+    await React.act(() => rig.api.catalog.setStack(["a", "b", "c"], { cover: "b" }));
+    fireEvent.click(screen.getAllByRole("option")[0], { detail: 1 });
+    await waitFor(() => expect(stackOf("a")?.cover).toBe("a"), settled);
+  });
+
+  it("leaves a stack holding photos from outside the burst as the person made it", async () => {
+    await scanned();
+    await React.act(() => rig.api.catalog.setStack(["a", "b", "c", "lone"], { cover: "lone" }));
+    const made = rig.calls.length;
+    fireEvent.click(screen.getAllByRole("option")[1], { detail: 1 });
+    await new Promise((resolve) => setTimeout(resolve, COVER_SETTLE_MS + 50));
+    expect(rig.calls.slice(made).some((c) => c.startsWith("stack"))).toBe(false);
+    expect(stackOf("a")?.cover).toBe("lone");
+  });
+});
+
+describe("a RAW and its JPEG", () => {
+  const pairs = ["a", "b", "c"].flatMap((id, i) => [photo(id, i * 0.2, { filename: `${id}.arw` }), photo(`${id}-jpg`, i * 0.2, { filename: `${id}.jpg` })]);
+  const keepers = () => screen.getAllByRole("option").map((o) => o.getAttribute("aria-selected"));
+
+  async function scannedPairs(): Promise<void> {
+    rig = fakeApi(pairs);
+    activate(rig.api);
+    const Panel = rig.panels[0].component;
+    render(<Panel />);
+    fireEvent.click(screen.getByRole("button", { name: /Find bursts/ }));
+    await waitFor(() => expect(screen.getByText(/1 burst, 3 frames/)).toBeTruthy());
+  }
+
+  it("suggests the frame whose JPEG was flagged pick", async () => {
+    await scannedPairs();
+    await React.act(() => rig.api.stores.useCatalogStore.getState().applyFlag(["c-jpg"], "pick"));
+    expect(keepers()).toEqual(["false", "false", "true"]);
+  });
+
+  it("suggests the frame whose JPEG carries the top rating", async () => {
+    await scannedPairs();
+    React.act(() => rig.api.stores.useCatalogStore.setState((s) => ({ photos: s.photos.map((p) => (p.id === "b-jpg" ? { ...p, rating: 5 } : p.id === "c" ? { ...p, rating: 3 } : p)) })));
+    expect(keepers()).toEqual(["false", "true", "false"]);
+  });
+});
+
+describe("the keeper's tooltip", () => {
+  const tipOf = (i: number) => screen.getAllByRole("option")[i].parentElement?.getAttribute("title") ?? "";
+
+  it("says why the frame is suggested: the score, a pick or a rating", async () => {
+    await scanned();
+    expect(tipOf(0)).toMatch(/sharpest, best exposed/);
+    await React.act(() => rig.api.stores.useCatalogStore.getState().applyFlag(["c"], "pick"));
+    expect(tipOf(2)).toMatch(/flagged pick/);
+    expect(tipOf(2)).not.toMatch(/sharpest/);
+    await React.act(() => rig.api.stores.useCatalogStore.getState().applyFlag(["c"], "none"));
+    React.act(() => rig.api.stores.useCatalogStore.setState((s) => ({ photos: s.photos.map((p) => (p.id === "b" ? { ...p, rating: 3 } : p)) })));
+    expect(tipOf(1)).toMatch(/highest rated/);
+    expect(tipOf(1)).not.toMatch(/sharpest/);
+  });
+
+  it("calls the person's own pick their choice", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("option")[1], { detail: 1 });
+    expect(tipOf(1)).toMatch(/Your choice of keeper/);
+  });
+
+  it("calls the keeper the person's choice even when the suggestion has moved onto it", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("option")[1], { detail: 1 });
+    await React.act(() => rig.api.stores.useCatalogStore.getState().applyFlag(["b"], "pick"));
+    expect(tipOf(1)).toMatch(/Your choice of keeper/);
+    expect(tipOf(1)).not.toMatch(/Suggested/);
+  });
+
+  it("records no choice when the suggested frame is clicked, so a pick flagged later still moves the keeper", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("option")[0], { detail: 1 });
+    expect(tipOf(0)).toMatch(/sharpest, best exposed/);
+    await React.act(() => rig.api.stores.useCatalogStore.getState().applyFlag(["c"], "pick"));
+    expect(screen.getAllByRole("option").map((o) => o.getAttribute("aria-selected")).slice(0, 3)).toEqual(["false", "false", "true"]);
+    expect(tipOf(2)).toMatch(/flagged pick/);
+  });
+
+  it("clicking the suggested frame puts back the suggestion over an earlier choice", async () => {
+    await scanned();
+    fireEvent.click(screen.getAllByRole("option")[1], { detail: 1 });
+    fireEvent.click(screen.getAllByRole("option")[0], { detail: 1 });
+    expect(tipOf(0)).toMatch(/sharpest, best exposed/);
+    await React.act(() => rig.api.stores.useCatalogStore.getState().applyFlag(["c"], "pick"));
+    expect(tipOf(2)).toMatch(/flagged pick/);
+  });
+});
+
 describe("the panel", () => {
   it("is just the Find bursts button before a scan", () => {
     activate(rig.api);
@@ -196,6 +525,24 @@ describe("the panel", () => {
     expect(screen.getByRole("button", { name: "Find bursts" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Only bursts" })).toBeNull();
     expect(PANEL_ID).toBe(rig.panels[0].id);
+  });
+
+  it("sets its status and each burst's time in the kit's text, which follows Larger text", async () => {
+    await scanned();
+    const status = screen.getByText(/2 bursts, 6 frames/);
+    expect(status.getAttribute("data-kit-text")).toBe("sm");
+    expect(status.getAttribute("role")).toBe("status");
+    expect(status.getAttribute("style")).toBeNull();
+    const meta = screen.getAllByTitle(/, over 0\.\d/);
+    expect(meta).toHaveLength(2);
+    for (const line of meta) {
+      expect(line.textContent).toMatch(/ · 0\.\d\u00a0s$/);
+      expect(line.getAttribute("data-kit-text")).toBe("sm");
+      expect(line.getAttribute("data-truncate")).toBe("true");
+      expect(line.getAttribute("style")).toBeNull();
+    }
+    React.act(() => rig.api.stores.useCatalogStore.setState({ photos: [...rig.api.stores.useCatalogStore.getState().photos, photo("new", 500)] }));
+    expect((await screen.findByText(/changed since/)).getAttribute("data-kit-text")).toBe("sm");
   });
 
   it("says when there are no bursts", async () => {

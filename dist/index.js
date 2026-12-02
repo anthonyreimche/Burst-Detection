@@ -1,27 +1,104 @@
+function e(e) {
+	let t = Math.max(0, ...e.map((e) => Number.isFinite(e.sharpness) ? e.sharpness : 0)), n = /* @__PURE__ */ new Map();
+	for (let r of e) {
+		if (!Number.isFinite(r.sharpness)) {
+			n.set(r.id, 0);
+			continue;
+		}
+		let e = t > 0 ? r.sharpness / t : 1, i = Math.min(.9, 4 * r.clipHigh + 2 * r.clipLow);
+		n.set(r.id, e * (1 - i));
+	}
+	return n;
+}
+function t(e) {
+	let t = e.filter((e) => e.flag !== "reject"), n = t.length > 0 ? t : e, r = n.filter((e) => e.flag === "pick"), i = Math.max(0, ...n.map((e) => e.rating)), a = r.length > 0 ? "pick" : i > 0 ? "rating" : "score", o = a === "pick" ? r : a === "rating" ? n.filter((e) => e.rating === i) : n, s = o[0];
+	for (let e of o) e.score > s.score && (s = e);
+	return {
+		id: s.id,
+		reason: a
+	};
+}
+function n(e) {
+	return t(e).id;
+}
+function r(t) {
+	let r = e(t);
+	return n(t.map((e) => ({
+		id: e.id,
+		score: r.get(e.id) ?? 0,
+		rating: e.rating,
+		flag: e.flag
+	})));
+}
+//#endregion
 //#region src/model.ts
-function e(e, t) {
+function i(e, t) {
 	let n = t[e.id];
 	return n !== void 0 && e.frames.some((e) => e.id === n) ? n : e.keeperId;
 }
-function t(e) {
+function a(e, t) {
+	let n = e.map(t).filter((e) => e !== void 0);
+	if (n.length === 0) return;
+	let r = n.some((e) => e.flag === "pick") ? "pick" : n.some((e) => e.flag === "reject") ? "reject" : "none";
+	return {
+		rating: Math.max(...n.map((e) => e.rating)),
+		flag: r
+	};
+}
+function o(e, n) {
+	return t(e.frames.map((e) => {
+		let t = a(e.ids, n);
+		return {
+			id: e.id,
+			score: e.score,
+			rating: t?.rating ?? 0,
+			flag: t?.flag ?? "none"
+		};
+	}));
+}
+function s(e, t) {
+	return o(e, t).id;
+}
+function c(e, t) {
+	let n = !1, r = e.map((e) => {
+		let r = s(e, t);
+		return r === e.keeperId ? e : (n = !0, {
+			...e,
+			keeperId: r
+		});
+	});
+	return n ? r : e;
+}
+function l(e, t, n) {
+	let r = new Set(e.flatMap((e) => {
+		let n = t[e.id];
+		return n !== void 0 && i(e, t) === n ? [n] : [];
+	})), a = {};
+	for (let e of n) {
+		let t = e.frames.filter((e) => r.has(e.id));
+		t.length === 1 && (a[e.id] = t[0].id);
+	}
+	return a;
+}
+function u(e) {
 	return e.frames.flatMap((e) => e.ids);
 }
-function n(t, n) {
-	let r = /* @__PURE__ */ new Map();
-	for (let i of t) {
-		let t = e(i, n);
-		i.frames.forEach((e, n) => {
-			for (let a of e.ids) r.set(a, {
-				burstId: i.id,
-				position: n + 1,
-				count: i.frames.length,
-				keeper: e.id === t
+function d(e, t) {
+	let n = /* @__PURE__ */ new Map();
+	for (let r of e) {
+		let e = i(r, t);
+		r.frames.forEach((t, i) => {
+			for (let a of t.ids) n.set(a, {
+				burstId: r.id,
+				position: i + 1,
+				count: r.frames.length,
+				keeper: t.id === e
 			});
 		});
 	}
-	return r;
+	return n;
 }
-function r(e) {
+function f(e) {
 	let t = /* @__PURE__ */ new Map();
 	for (let n of e) n.frames.forEach((e, r) => {
 		for (let i of e.ids) t.set(i, {
@@ -31,7 +108,7 @@ function r(e) {
 	});
 	return t;
 }
-function i(e, t) {
+function p(e, t) {
 	let n = (n) => e.get(n.id) ?? {
 		startMs: t(n),
 		position: 0
@@ -43,224 +120,154 @@ function i(e, t) {
 }
 //#endregion
 //#region src/rt.ts
-var a, o;
-function s(e) {
-	o = e, a = e.react;
+var m, h;
+function g(e) {
+	h = e, m = e.react;
 }
-function c(e) {
+function _(e) {
 	return new Date(e).toISOString().slice(0, 19).replace("T", " ");
 }
-function l(e) {
-	return `${((e.endMs - e.startMs) / 1e3).toFixed(1)} s`;
+function v(e) {
+	return `${((e.endMs - e.startMs) / 1e3).toFixed(1)}\u00a0s`;
 }
-function u(e) {
-	let t = {
-		position: "relative",
-		width: 64,
-		height: 64,
-		borderRadius: 3,
-		overflow: "hidden",
-		background: e.surface3,
-		cursor: "pointer",
-		border: "2px solid transparent",
-		padding: 0,
-		display: "block"
-	};
-	return {
-		root: {
-			display: "flex",
-			flexDirection: "column",
-			gap: 8,
-			padding: 10,
-			fontSize: 11,
-			color: e.textPrimary
+var y = {
+	pick: "Suggested keeper: the frame you flagged pick",
+	rating: "Suggested keeper: your highest rated frame",
+	score: "Suggested keeper: the sharpest, best exposed frame"
+};
+function b({ session: e, burst: t, frameId: n, photo: r, isKeeper: i, reason: a }) {
+	let { Thumbnail: o } = h.components, s = i ? `${r.filename}\n${a ? y[a] : "Your choice of keeper"}` : `${r.filename}\nClick to keep this frame instead`, c = m.useRef(void 0);
+	return /* @__PURE__ */ m.createElement("div", { title: s }, /* @__PURE__ */ m.createElement(o, {
+		photo: r,
+		size: 64,
+		selected: i,
+		active: i,
+		onClick: (r, i) => {
+			i.detail >= 2 ? e.choose(t, c.current) : (c.current = e.choiceOf(t), e.choose(t, n));
 		},
-		row: {
-			display: "flex",
-			flexWrap: "wrap",
-			gap: 5
-		},
-		status: {
-			color: e.textSecondary,
-			lineHeight: 1.4
-		},
-		cardHead: {
-			display: "flex",
-			alignItems: "center",
-			gap: 6,
-			flexWrap: "wrap"
-		},
-		cardMeta: {
-			color: e.textSecondary,
-			flex: 1
-		},
-		strip: {
-			display: "flex",
-			flexWrap: "wrap",
-			gap: 5,
-			marginTop: 6
-		},
-		tile: t,
-		tileKeeper: {
-			...t,
-			borderColor: e.accent
-		},
-		img: {
-			width: "100%",
-			height: "100%",
-			objectFit: "cover",
-			display: "block"
-		},
-		keeperTag: {
-			position: "absolute",
-			top: 2,
-			left: 2,
-			background: e.accent,
-			color: e.white,
-			fontSize: 9,
-			fontWeight: 700,
-			lineHeight: 1,
-			padding: "2px 4px",
-			borderRadius: 3
-		},
-		open: {
-			position: "absolute",
-			top: 2,
-			right: 2,
-			background: "rgba(0, 0, 0, 0.55)",
-			color: e.white,
-			border: "none",
-			borderRadius: 3,
-			fontSize: 10,
-			lineHeight: 1,
-			padding: "2px 4px",
-			cursor: "pointer"
-		},
-		rejectDot: {
-			position: "absolute",
-			bottom: 3,
-			right: 3,
-			width: 8,
-			height: 8,
-			borderRadius: "50%",
-			background: e.labelRed
-		}
-	};
+		onDoubleClick: (t) => e.openInDevelop(t)
+	}));
 }
-function d({ session: e, burst: t, frameId: n, photo: r, isKeeper: i, suggested: s, position: c, s: l }) {
-	let u = r.thumbnailUrl !== null;
-	a.useEffect(() => {
-		u || o.catalog.requestThumbnail(r.id);
-	}, [r.id, u]);
-	let d = i ? `${r.filename}\n${s ? "Suggested keeper: the sharpest, best exposed frame" : "Your choice of keeper"}` : `${r.filename}\nClick to keep this frame instead`;
-	return /* @__PURE__ */ a.createElement("button", {
-		type: "button",
-		style: i ? l.tileKeeper : l.tile,
-		title: d,
-		"aria-label": `Frame ${c}, ${r.filename}`,
-		"aria-pressed": i,
-		onClick: () => e.choose(t, n)
-	}, r.thumbnailUrl ? /* @__PURE__ */ a.createElement("img", {
-		src: r.thumbnailUrl,
-		alt: "",
-		draggable: !1,
-		style: l.img
-	}) : null, i ? /* @__PURE__ */ a.createElement("span", { style: l.keeperTag }, "★") : null, r.flag === "reject" ? /* @__PURE__ */ a.createElement("span", { style: l.rejectDot }) : null, /* @__PURE__ */ a.createElement("span", {
-		role: "button",
-		style: l.open,
-		title: "Open in Develop",
-		onClick: (t) => {
-			t.stopPropagation(), e.openInDevelop(r.id);
-		}
-	}, "↗"));
-}
-function f({ session: t, burst: n, photos: r, s: i }) {
-	let { Card: s, Badge: u, Button: f } = o.ui, p = t.store((t) => e(n, t.choices));
-	return /* @__PURE__ */ a.createElement(s, null, /* @__PURE__ */ a.createElement("div", { style: i.cardHead }, /* @__PURE__ */ a.createElement(u, null, n.frames.length, " frames"), /* @__PURE__ */ a.createElement("span", {
-		style: i.cardMeta,
-		title: `${c(n.startMs)}, over ${l(n)}`
-	}, c(n.startMs).slice(5), " · ", l(n)), /* @__PURE__ */ a.createElement(f, {
+function x({ session: e, burst: t, photos: n }) {
+	let { Card: r, Badge: a, Button: s, Row: c, Stack: l, Text: u } = h.ui, d = e.store((e) => i(t, e.choices)), f = e.store((e) => e.choices[t.id] === d) ? null : o(t, (e) => n.get(e)).reason;
+	return /* @__PURE__ */ m.createElement(r, null, /* @__PURE__ */ m.createElement(l, { gap: 6 }, /* @__PURE__ */ m.createElement(c, {
+		gap: 6,
+		align: "center"
+	}, /* @__PURE__ */ m.createElement(a, null, t.frames.length, " frames"), /* @__PURE__ */ m.createElement(u, {
+		tone: "secondary",
+		truncate: !0,
+		title: `${_(t.startMs)}, over ${v(t)}`
+	}, _(t.startMs).slice(5), " · ", v(t))), /* @__PURE__ */ m.createElement(c, {
+		wrap: !0,
+		gap: 5
+	}, /* @__PURE__ */ m.createElement(s, {
 		size: "sm",
 		variant: "ghost",
 		title: "Select every frame of this burst in the grid",
-		onClick: () => t.select(n)
-	}, "Select"), /* @__PURE__ */ a.createElement(f, {
+		onClick: () => e.select(t)
+	}, "Select"), /* @__PURE__ */ m.createElement(s, {
 		size: "sm",
 		variant: "ghost",
 		title: "Flag the kept frame as a pick and the others as rejects. Nothing is deleted.",
-		onClick: () => void t.keep(n)
-	}, "Keep best"), /* @__PURE__ */ a.createElement(f, {
+		onClick: () => void e.keep(t)
+	}, "Keep best"), /* @__PURE__ */ m.createElement(s, {
 		size: "sm",
 		variant: "ghost",
 		title: "Show the burst as one stack in the grid, covered by the kept frame",
-		onClick: () => void t.stack(n)
-	}, "Stack")), /* @__PURE__ */ a.createElement("div", { style: i.strip }, n.frames.map((e, o) => {
-		let s = r.get(e.id);
-		return s ? /* @__PURE__ */ a.createElement(d, {
-			key: e.id,
-			session: t,
-			burst: n,
-			frameId: e.id,
-			photo: s,
-			isKeeper: e.id === p,
-			suggested: p === n.keeperId,
-			position: o + 1,
-			s: i
+		onClick: () => void e.stack(t)
+	}, "Stack")), /* @__PURE__ */ m.createElement("div", {
+		role: "listbox",
+		"aria-label": "Frames of this burst"
+	}, /* @__PURE__ */ m.createElement(c, {
+		wrap: !0,
+		gap: 5
+	}, t.frames.map((r) => {
+		let i = n.get(r.id);
+		return i ? /* @__PURE__ */ m.createElement(b, {
+			key: r.id,
+			session: e,
+			burst: t,
+			frameId: r.id,
+			photo: i,
+			isKeeper: r.id === d,
+			reason: f
 		}) : null;
-	})));
+	})))));
 }
-function p({ session: e }) {
-	let { Button: t, ProgressBar: n } = o.ui, r = a.useMemo(() => u(o.ui.tokens), []), { busy: i, progress: s, status: c, scannedAt: l, bursts: d, onlyBursts: p, canUndo: m, stale: h } = e.store(), g = o.stores.useCatalogStore((e) => e.photos), _ = a.useMemo(() => new Map(g.map((e) => [e.id, e])), [g]), [v, y] = a.useState(40), b = a.useMemo(() => d.filter((e) => e.frames.every((e) => _.has(e.id))), [d, _]);
-	return /* @__PURE__ */ a.createElement("div", { style: r.root }, /* @__PURE__ */ a.createElement(t, {
+function S({ session: e }) {
+	let { Button: t, ProgressBar: n, Text: r } = h.ui, i = e.store((e) => e.busy), a = e.store((e) => e.progress), o = e.store((e) => e.status), s = e.store((e) => e.scannedAt), c = e.store((e) => e.stale);
+	return /* @__PURE__ */ m.createElement(m.Fragment, null, /* @__PURE__ */ m.createElement(t, {
 		variant: "primary",
 		full: !0,
 		disabled: i,
 		title: "Group frames shot in quick succession, from the capture times already in your Library",
 		onClick: () => void e.scan()
-	}, i ? s && s.total > 0 ? `Measuring ${s.done}/${s.total}…` : "Reading capture times…" : l ? "Find bursts again" : "Find bursts"), i ? /* @__PURE__ */ a.createElement(t, {
+	}, i ? a && a.total > 0 ? `Measuring ${a.done}/${a.total}…` : "Reading capture times…" : s ? "Find bursts again" : "Find bursts"), i ? /* @__PURE__ */ m.createElement(t, {
 		size: "sm",
 		title: "Stop the scan and keep nothing from it",
 		onClick: () => e.stop()
-	}, "Stop") : null, i ? /* @__PURE__ */ a.createElement(n, {
-		value: s && s.total > 0 ? s.done / s.total : 0,
-		indeterminate: !s || s.total === 0,
+	}, "Stop") : null, i ? /* @__PURE__ */ m.createElement(n, {
+		value: a && a.total > 0 ? a.done / a.total : 0,
+		indeterminate: !a || a.total === 0,
 		label: "Finding bursts"
-	}) : null, c ? /* @__PURE__ */ a.createElement("div", { style: r.status }, c) : null, h && !i ? /* @__PURE__ */ a.createElement("div", { style: r.status }, "The Library has changed since this scan.") : null, b.length > 0 || p ? /* @__PURE__ */ a.createElement("div", { style: r.row }, /* @__PURE__ */ a.createElement(t, {
-		size: "sm",
-		active: p,
-		title: "Hide every photo that is not in a burst",
-		onClick: () => e.setOnlyBursts(!p)
-	}, "Only bursts"), /* @__PURE__ */ a.createElement(t, {
-		size: "sm",
-		title: "Sort the grid by time with each burst's frames together",
-		onClick: () => e.sortByBurst()
-	}, "Sort by burst"), /* @__PURE__ */ a.createElement(t, {
-		size: "sm",
-		title: "Flag the kept frame of every burst as a pick and the rest as rejects. Nothing is deleted.",
-		onClick: () => void e.keepAll()
-	}, "Keep best of all"), /* @__PURE__ */ a.createElement(t, {
-		size: "sm",
-		disabled: !m,
-		title: "Put back the flags these buttons changed",
-		onClick: () => void e.undo()
-	}, "Undo flags")) : null, b.slice(0, v).map((t) => /* @__PURE__ */ a.createElement(f, {
+	}) : null, o ? /* @__PURE__ */ m.createElement(r, {
+		tone: "secondary",
+		role: "status",
+		selectable: !0
+	}, o) : null, c && !i ? /* @__PURE__ */ m.createElement(r, {
+		tone: "secondary",
+		selectable: !0
+	}, "The Library has changed since this scan.") : null);
+}
+function C({ session: e }) {
+	let { Button: t, Row: n, Stack: r } = h.ui, i = e.store((e) => e.bursts), a = e.store((e) => e.onlyBursts), o = e.store((e) => e.canUndo), s = h.stores.useCatalogStore((e) => e.photos), c = m.useMemo(() => new Map(s.map((e) => [e.id, e])), [s]), [l, u] = m.useState(40), d = m.useMemo(() => i.filter((e) => e.frames.every((e) => c.has(e.id))), [i, c]), f = m.useMemo(() => d.slice(0, l).map((t) => /* @__PURE__ */ m.createElement(x, {
 		key: t.id,
 		session: e,
 		burst: t,
-		photos: _,
-		s: r
-	})), b.length > v ? /* @__PURE__ */ a.createElement(t, {
+		photos: c
+	})), [
+		d,
+		l,
+		c,
+		e
+	]);
+	return /* @__PURE__ */ m.createElement(r, {
+		gap: 8,
+		style: { padding: 12 }
+	}, /* @__PURE__ */ m.createElement(S, { session: e }), d.length > 0 || a ? /* @__PURE__ */ m.createElement(n, {
+		wrap: !0,
+		gap: 5
+	}, /* @__PURE__ */ m.createElement(t, {
 		size: "sm",
-		onClick: () => y(v + 40)
-	}, "Show more (", b.length - v, " left)") : null);
+		active: a,
+		"aria-pressed": a,
+		title: "Hide every photo that is not in a burst",
+		onClick: () => e.setOnlyBursts(!a)
+	}, "Only bursts"), /* @__PURE__ */ m.createElement(t, {
+		size: "sm",
+		title: "Sort the grid by time with each burst's frames together",
+		onClick: () => e.sortByBurst()
+	}, "Sort by burst"), /* @__PURE__ */ m.createElement(t, {
+		size: "sm",
+		title: "Flag the kept frame of every burst as a pick and the rest as rejects. Nothing is deleted.",
+		onClick: () => void e.keepAll()
+	}, "Keep best of all"), /* @__PURE__ */ m.createElement(t, {
+		size: "sm",
+		disabled: !o,
+		title: "Put back the flags these buttons changed",
+		onClick: () => void e.undo()
+	}, "Undo flags")) : null, f, d.length > l ? /* @__PURE__ */ m.createElement(t, {
+		size: "sm",
+		onClick: () => u(l + 40)
+	}, "Show more (", d.length - l, " left)") : null);
 }
 //#endregion
 //#region src/actions.ts
-function m(e) {
-	let n = null, r = {
-		async keepAll(t) {
+function ee(e) {
+	let t = null, n = {
+		async keepAll(n) {
 			let r = [], i = [];
-			for (let { burst: e, keeperId: n } of t) if (e.frames.some((e) => e.id === n)) for (let t of e.frames) (t.id === n ? r : i).push(...t.ids);
+			for (let { burst: e, keeperId: t } of n) if (e.frames.some((e) => e.id === t)) for (let n of e.frames) (n.id === t ? r : i).push(...n.ids);
 			if (r.length + i.length === 0) return;
 			let a = /* @__PURE__ */ new Map();
 			for (let t of r) a.set(t, {
@@ -271,44 +278,47 @@ function m(e) {
 				before: e.flagOf(t),
 				applied: "reject"
 			});
-			n = a, r.length > 0 && await e.applyFlag(r, "pick"), i.length > 0 && await e.applyFlag(i, "reject");
+			t = a, r.length > 0 && await e.applyFlag(r, "pick"), i.length > 0 && await e.applyFlag(i, "reject");
 		},
-		keep: (e, t) => r.keepAll([{
+		keep: (e, t) => n.keepAll([{
 			burst: e,
 			keeperId: t
 		}]),
 		async undo() {
-			if (!n) return;
-			let t = /* @__PURE__ */ new Map();
-			for (let [r, { before: i, applied: a }] of n) e.flagOf(r) === a && t.set(i, [...t.get(i) ?? [], r]);
-			for (let [n, r] of t) await e.applyFlag(r, n);
-			n = null;
+			if (!t) return;
+			let n = /* @__PURE__ */ new Map();
+			for (let [r, { before: i, applied: a }] of t) e.flagOf(r) === a && n.set(i, [...n.get(i) ?? [], r]);
+			for (let [t, r] of n) await e.applyFlag(r, t);
+			t = null;
 		},
-		canUndo: () => n !== null,
-		stack: (n, r) => e.setStack(t(n), r),
-		select: (n) => e.select(t(n))
+		canUndo: () => t !== null,
+		stack: (t, n) => e.setStack(u(t), n),
+		select: (t) => e.select(u(t))
 	};
-	return r;
+	return n;
 }
-function h(e, t, n) {
+//#endregion
+//#region src/sharpness.ts
+var w = 250, T = 5, E = 9, D = 8;
+function O(e, t, n) {
 	return Math.round(.2126 * e + .7152 * t + .0722 * n);
 }
-function g(e, t, n) {
+function k(e, t, n) {
 	let r = Math.min(1, n / Math.max(e, t));
 	return {
 		width: Math.max(1, Math.round(e * r)),
 		height: Math.max(1, Math.round(t * r))
 	};
 }
-function _(e, t) {
+function A(e, t) {
 	let n = (e ^ t) >>> 0, r = 0;
 	for (; n;) n &= n - 1, r++;
 	return r;
 }
-function v(e, t) {
-	return _(e[0], t[0]) + _(e[1], t[1]);
+function j(e, t) {
+	return A(e[0], t[0]) + A(e[1], t[1]);
 }
-function y(e, t, n) {
+function M(e, t, n) {
 	if (t < 3 || n < 3) return 0;
 	let r = 0, i = 0, a = 0;
 	for (let o = 1; o < n - 1; o++) for (let n = 1; n < t - 1; n++) {
@@ -318,42 +328,42 @@ function y(e, t, n) {
 	let o = r / a;
 	return Math.max(0, i / a - o * o);
 }
-function b(e, t, n) {
+function N(e, t, n) {
 	let r = /* @__PURE__ */ new Float64Array(72), i = new Float64Array(r.length);
 	for (let a = 0; a < n; a++) {
-		let o = Math.min(7, Math.floor(a * 8 / n));
+		let o = Math.min(7, Math.floor(a * D / n));
 		for (let n = 0; n < t; n++) {
-			let s = Math.min(8, Math.floor(n * 9 / t)), c = o * 9 + s;
+			let s = Math.min(8, Math.floor(n * E / t)), c = o * E + s;
 			r[c] += e[a * t + n], i[c]++;
 		}
 	}
 	let a = [0, 0];
-	for (let e = 0; e < 8; e++) for (let t = 0; t < 8; t++) {
-		let n = e * 9 + t, o = r[n] / (i[n] || 1) < r[n + 1] / (i[n + 1] || 1), s = e * 8 + t;
+	for (let e = 0; e < D; e++) for (let t = 0; t < 8; t++) {
+		let n = e * E + t, o = r[n] / (i[n] || 1) < r[n + 1] / (i[n + 1] || 1), s = e * 8 + t;
 		o && (a[+(s >= 32)] |= 1 << s % 32);
 	}
 	return [a[0] >>> 0, a[1] >>> 0];
 }
-function x(e, t, n) {
+function te(e, t, n) {
 	let r = 0, i = 0;
-	for (let t = 0; t < e.length; t++) e[t] >= 250 ? r++ : e[t] <= 5 && i++;
+	for (let t = 0; t < e.length; t++) e[t] >= w ? r++ : e[t] <= T && i++;
 	return {
-		sharpness: y(e, t, n),
+		sharpness: M(e, t, n),
 		clipHigh: r / e.length,
 		clipLow: i / e.length,
-		signature: b(e, t, n)
+		signature: N(e, t, n)
 	};
 }
 //#endregion
 //#region src/analyze.ts
-async function ee(e) {
+async function ne(e) {
 	let t = await createImageBitmap(e);
 	try {
-		let { width: e, height: n } = g(t.width, t.height, 256), r = new OffscreenCanvas(e, n).getContext("2d", { willReadFrequently: !0 });
+		let { width: e, height: n } = k(t.width, t.height, 256), r = new OffscreenCanvas(e, n).getContext("2d", { willReadFrequently: !0 });
 		if (!r) throw Error("No 2D canvas to measure on.");
 		r.drawImage(t, 0, 0, e, n);
 		let { data: i } = r.getImageData(0, 0, e, n), a = new Uint8Array(e * n);
-		for (let e = 0; e < a.length; e++) a[e] = h(i[e * 4], i[e * 4 + 1], i[e * 4 + 2]);
+		for (let e = 0; e < a.length; e++) a[e] = O(i[e * 4], i[e * 4 + 1], i[e * 4 + 2]);
 		return {
 			gray: a,
 			width: e,
@@ -363,7 +373,7 @@ async function ee(e) {
 		t.close();
 	}
 }
-function S({ readPreview: e, decode: t }) {
+function re({ readPreview: e, decode: t }) {
 	let n = /* @__PURE__ */ new Map();
 	return Object.assign(async (r) => {
 		let i = n.get(r.id);
@@ -371,7 +381,7 @@ function S({ readPreview: e, decode: t }) {
 		let a = await e(r.id);
 		if (!a) return null;
 		try {
-			let { gray: e, width: i, height: o } = await t(a), s = x(e, i, o);
+			let { gray: e, width: i, height: o } = await t(a), s = te(e, i, o);
 			return n.set(r.id, s), s;
 		} catch {
 			return null;
@@ -380,14 +390,14 @@ function S({ readPreview: e, decode: t }) {
 }
 //#endregion
 //#region src/burst.ts
-var C = new Intl.Collator("en", { numeric: !0 });
-function w(e, t) {
-	return e.timeMs - t.timeMs || C.compare(e.name, t.name) || (e.id < t.id ? -1 : +(e.id > t.id));
+var ie = 2e3, ae = new Intl.Collator("en", { numeric: !0 });
+function P(e, t) {
+	return e.timeMs - t.timeMs || ae.compare(e.name, t.name) || (e.id < t.id ? -1 : +(e.id > t.id));
 }
-function T(e, t) {
-	return e.camera < t.camera ? -1 : e.camera > t.camera ? 1 : w(e, t);
+function oe(e, t) {
+	return e.camera < t.camera ? -1 : e.camera > t.camera ? 1 : P(e, t);
 }
-function E(e) {
+function se(e) {
 	let t = /* @__PURE__ */ new Map();
 	for (let n of e) {
 		let e = `${n.camera}\n${n.stem}`, r = t.get(e);
@@ -407,20 +417,20 @@ function E(e) {
 				name: e.stem
 			}), t = [];
 		};
-		for (let n of e) t.length > 0 && n.timeMs - t[0].timeMs > 2e3 && r(), t.push(n);
+		for (let n of e) t.length > 0 && n.timeMs - t[0].timeMs > ie && r(), t.push(n);
 		r();
 	}
-	return n.sort(T);
+	return n.sort(oe);
 }
-function D(e, { maxGapMs: t, minFrames: n }) {
+function ce(e, { maxGapMs: t, minFrames: n }) {
 	let r = [], i = [];
 	for (let n of e) {
 		let e = i[i.length - 1];
 		e && (e.camera !== n.camera || n.timeMs - e.timeMs > t) && (r.push(i), i = []), i.push(n);
 	}
-	return i.length > 0 && r.push(i), r.filter((e) => e.length >= n).sort((e, t) => w(e[0], t[0]));
+	return i.length > 0 && r.push(i), r.filter((e) => e.length >= n).sort((e, t) => P(e[0], t[0]));
 }
-function O(e, t, n) {
+function le(e, t, n) {
 	let r = [], i = [];
 	for (let a of e) {
 		let e = i[i.length - 1];
@@ -432,32 +442,12 @@ function O(e, t, n) {
 	}
 	return i.length > 0 && r.push(i), r;
 }
-function te(e, { minFrames: t, maxFrames: n }) {
+function F(e, { minFrames: t, maxFrames: n }) {
 	return e.filter((e) => e.length >= t && e.length <= n);
 }
 //#endregion
-//#region src/keeper.ts
-var ne = 4, re = 2, ie = .9;
-function k(e) {
-	let t = Math.max(0, ...e.map((e) => Number.isFinite(e.sharpness) ? e.sharpness : 0)), n = /* @__PURE__ */ new Map();
-	for (let r of e) {
-		if (!Number.isFinite(r.sharpness)) {
-			n.set(r.id, 0);
-			continue;
-		}
-		let e = t > 0 ? r.sharpness / t : 1, i = Math.min(ie, ne * r.clipHigh + re * r.clipLow);
-		n.set(r.id, e * (1 - i));
-	}
-	return n;
-}
-function A(e) {
-	let t = e.filter((e) => e.flag !== "reject"), n = t.length > 0 ? t : e, r = n.filter((e) => e.flag === "pick"), i = Math.max(0, ...n.map((e) => e.rating)), a = r.length > 0 ? r : i > 0 ? n.filter((e) => e.rating === i) : n, o = k(e), s = a[0];
-	for (let e of a) (o.get(e.id) ?? 0) > (o.get(s.id) ?? 0) && (s = e);
-	return s.id;
-}
-//#endregion
 //#region src/time.ts
-function j(e) {
+function I(e) {
 	let t = [
 		e.cameraMake,
 		e.cameraModel,
@@ -465,28 +455,28 @@ function j(e) {
 	].map((e) => (e ?? "").trim().toLowerCase());
 	return t.every((e) => e === "") ? "" : t.join("|");
 }
-function M(e) {
+function L(e) {
 	return e - new Date(e).getTimezoneOffset() * 6e4;
 }
 //#endregion
 //#region src/engine.ts
-var N = 4e3, P = 16, F = 4;
-function I(e) {
+var R = 4e3, z = 16, B = 4;
+function V(e) {
 	let t = e.lastIndexOf(".");
 	return t < 0 ? e : e.slice(0, t);
 }
-function L(e, t) {
+function H(e, t) {
 	if (e.copyOf) return null;
 	let n = t.captureTime(e.exif);
 	return n === null ? null : {
 		id: e.id,
-		camera: j(e.exif),
+		camera: I(e.exif),
 		timeMs: n,
-		stem: `${e.folder}/${I(e.filename)}`.toLowerCase(),
+		stem: `${e.folder}/${V(e.filename)}`.toLowerCase(),
 		raw: t.isRaw(e.filename)
 	};
 }
-async function R(e, t, n, r, i) {
+async function U(e, t, n, r, i) {
 	let a = 0, o = 0;
 	return await Promise.all(Array.from({ length: Math.min(t, e.length) }, async () => {
 		for (; a < e.length;) {
@@ -496,69 +486,69 @@ async function R(e, t, n, r, i) {
 		}
 	})), !r.cancelled();
 }
-async function z(e, t) {
+async function ue(e, t) {
 	let n = /* @__PURE__ */ new Map(), r = [];
 	for (let t = 0; t < e.photos.length; t++) {
-		if (t > 0 && t % N === 0) {
+		if (t > 0 && t % R === 0) {
 			if (e.cancelled()) return null;
 			await e.yieldToUi();
 		}
 		let i = e.photos[t];
 		n.set(i.id, i);
-		let a = L(i, e);
+		let a = H(i, e);
 		a && r.push(a);
 	}
 	if (e.cancelled()) return null;
-	let i = D(E(r), {
+	let i = ce(se(r), {
 		maxGapMs: t.maxGapMs,
 		minFrames: t.minFrames
 	}), a = i.flat(), o = /* @__PURE__ */ new Map(), s = 0;
-	if (e.onProgress(0, a.length), !await R(a, F, P, e, async (t) => {
+	if (e.onProgress(0, a.length), !await U(a, B, z, e, async (t) => {
 		let r = n.get(t.id);
 		o.set(t.id, r ? await e.analyze(r) : null), e.onProgress(++s, a.length);
 	})) return null;
 	let c = (e, t) => {
 		let n = o.get(e.id), r = o.get(t.id);
-		return n && r ? v(n.signature, r.signature) : null;
+		return n && r ? j(n.signature, r.signature) : null;
 	};
-	return te(i.flatMap((e) => O(e, c, t.maxSceneDistance)), {
+	return F(i.flatMap((e) => le(e, c, t.maxSceneDistance)), {
 		minFrames: t.minFrames,
 		maxFrames: t.maxFrames
-	}).map((e) => B(e, n, o));
+	}).map((e) => de(e, n, o));
 }
-function B(e, t, n) {
-	let r = e.map((e) => {
-		let r = t.get(e.id), i = n.get(e.id);
+function de(t, n, i) {
+	let o = t.map((e) => {
+		let t = a(e.ids, (e) => n.get(e)), r = i.get(e.id);
 		return {
 			id: e.id,
-			sharpness: i ? i.sharpness : NaN,
-			clipHigh: i?.clipHigh ?? 0,
-			clipLow: i?.clipLow ?? 0,
-			rating: r?.rating ?? 0,
-			flag: r?.flag ?? "none"
+			sharpness: r ? r.sharpness : NaN,
+			clipHigh: r?.clipHigh ?? 0,
+			clipLow: r?.clipLow ?? 0,
+			rating: t?.rating ?? 0,
+			flag: t?.flag ?? "none"
 		};
-	}), i = k(r);
+	}), s = e(o);
 	return {
-		id: e[0].id,
-		frames: e.map((e) => ({
+		id: t[0].id,
+		frames: t.map((e) => ({
 			id: e.id,
 			ids: e.ids,
 			timeMs: e.timeMs,
-			score: i.get(e.id) ?? 0
+			score: s.get(e.id) ?? 0
 		})),
-		keeperId: A(r),
-		startMs: e[0].timeMs,
-		endMs: e[e.length - 1].timeMs
+		keeperId: r(o),
+		startMs: t[0].timeMs,
+		endMs: t[t.length - 1].timeMs
 	};
 }
 //#endregion
 //#region src/settings.ts
-var V = {
+var W = {
 	off: 64,
 	relaxed: 28,
 	normal: 20,
 	strict: 14
-}, H = [
+}, fe = [
 	{
 		key: "maxGapSeconds",
 		label: "Longest gap between frames (seconds)",
@@ -613,23 +603,23 @@ var V = {
 		]
 	}
 ];
-function U(e, t) {
+function G(e, t) {
 	return Number.isFinite(e) ? e : t;
 }
-function W(e) {
-	let t = U(e("maxGapSeconds", 1), 1), n = Math.max(2, Math.round(U(e("minFrames", 3), 3))), r = Math.max(n, Math.round(U(e("maxFrames", 120), 120)));
+function pe(e) {
+	let t = G(e("maxGapSeconds", 1), 1), n = Math.max(2, Math.round(G(e("minFrames", 3), 3))), r = Math.max(n, Math.round(G(e("maxFrames", 120), 120)));
 	return {
 		maxGapMs: Math.max(1, Math.round(t * 1e3)),
 		minFrames: n,
 		maxFrames: r,
-		maxSceneDistance: V[e("sceneGuard", "normal")] ?? V.normal
+		maxSceneDistance: W[e("sceneGuard", "normal")] ?? W.normal
 	};
 }
 //#endregion
 //#region src/session.ts
-var G = "burst-detection", K = `${G}.only-bursts`, q = `${G}.sort`;
-function J(t) {
-	let a = t.stores.useCatalogStore, o = t.stores.create()(() => ({
+var K = "burst-detection", q = `${K}.only-bursts`, J = `${K}.sort`;
+function me(e) {
+	let t = e.stores.useCatalogStore, n = e.stores.create()(() => ({
 		busy: !1,
 		progress: null,
 		status: "",
@@ -640,43 +630,46 @@ function J(t) {
 		onlyBursts: !1,
 		canUndo: !1,
 		stale: !1
-	})), s = !1, c = !1, l = 0, u = 0, d = null, f = () => {
-		let e = a.getState().photos;
-		return d?.source !== e && (d = {
+	})), r = !1, a = !1, o = 0, s = 0, m = (e) => e.reduce((e, t) => t.copyOf ? e : e + 1, 0), h = null, g = () => {
+		let e = t.getState().photos;
+		return h?.source !== e && (h = {
 			source: e,
 			map: new Map(e.map((e) => [e.id, e]))
-		}), d.map;
-	}, p = S({
-		readPreview: (e) => t.catalog.readPreview(e),
-		decode: ee
-	}), h = m({
-		flagOf: (e) => f().get(e)?.flag ?? "none",
-		applyFlag: (e, t) => a.getState().applyFlag(e, t),
-		select: (e) => a.getState().selectAll(e),
-		setStack: (e, n) => t.catalog.setStack(e, { cover: n })
-	}), g = () => o.setState({ canUndo: h.canUndo() });
-	function _() {
-		let { bursts: e, index: n, onlyBursts: a } = o.getState();
-		t.registerGridFilter({
-			id: K,
-			test: a ? (e) => n.has(e.id) : () => !0,
-			reads: a ? ["id"] : []
-		});
-		let s = i(r(e), (e) => t.library.captureTimeMs(e.exif) ?? M(e.dateCreated));
-		t.registerLibrarySort({
+		}), h.map;
+	}, _ = (e) => g().get(e), v = re({
+		readPreview: (t) => e.catalog.readPreview(t),
+		decode: ne
+	}), y = ee({
+		flagOf: (e) => g().get(e)?.flag ?? "none",
+		applyFlag: (e, n) => t.getState().applyFlag(e, n),
+		select: (e) => t.getState().selectAll(e),
+		setStack: (t, n) => e.catalog.setStack(t, { cover: n })
+	}), b = () => n.setState({ canUndo: y.canUndo() });
+	function x() {
+		let { bursts: t, index: r, onlyBursts: i } = n.getState();
+		e.registerGridFilter({
 			id: q,
+			test: i ? (e) => r.has(e.id) : () => !0,
+			reads: i ? ["id"] : []
+		});
+		let a = p(f(t), (t) => e.library.captureTimeMs(t.exif) ?? L(t.dateCreated));
+		e.registerLibrarySort({
+			id: J,
 			label: "Burst",
-			compare: s,
+			compare: a,
 			reads: ["exif", "dateCreated"]
 		});
 	}
-	let v = (e) => {
-		let t = o.getState().index.get(e)?.burstId;
-		return t === void 0 ? void 0 : o.getState().bursts.find((e) => e.id === t);
-	}, y = (t) => e(t, o.getState().choices);
-	async function b() {
-		if (!s) {
-			s = !0, c = !1, l++, o.setState({
+	let S = (e) => {
+		let t = n.getState().index.get(e)?.burstId;
+		return t === void 0 ? void 0 : n.getState().bursts.find((e) => e.id === t);
+	}, C = (e) => {
+		let { bursts: t, choices: r } = n.getState();
+		return i(t.find((t) => t.id === e.id) ?? e, r);
+	};
+	async function w() {
+		if (!r) {
+			r = !0, a = !1, o++, n.setState({
 				busy: !0,
 				progress: {
 					done: 0,
@@ -685,127 +678,176 @@ function J(t) {
 				status: "Reading capture times…"
 			});
 			try {
-				let e = a.getState().photos;
-				u = e.length;
-				let r = await z({
-					photos: e,
-					isRaw: (e) => t.library.isRawName(e),
-					captureTime: (e) => t.library.captureTimeMs(e),
-					analyze: (e) => p(e),
+				let r = t.getState().photos;
+				s = m(r);
+				let i = await ue({
+					photos: r,
+					isRaw: (t) => e.library.isRawName(t),
+					captureTime: (t) => e.library.captureTimeMs(t),
+					analyze: (e) => v(e),
 					yieldToUi: () => new Promise((e) => setTimeout(e, 0)),
-					onProgress: (e, t) => o.setState({
+					onProgress: (e, t) => n.setState({
 						progress: {
 							done: e,
 							total: t
 						},
 						status: "Measuring frames…"
 					}),
-					cancelled: () => c
-				}, W((e, n) => t.settings.get(e, n)));
-				if (r === null) {
-					o.setState({ status: "Stopped." });
+					cancelled: () => a
+				}, pe((t, n) => e.settings.get(t, n)));
+				if (i === null) {
+					n.setState({ status: "Stopped." });
 					return;
 				}
-				let i = {}, s = r.reduce((e, t) => e + t.frames.length, 0);
-				o.setState({
-					bursts: r,
-					choices: i,
-					index: n(r, i),
+				let o = c(i, _), u = n.getState(), f = l(u.bursts, u.choices, o), p = o.reduce((e, t) => e + t.frames.length, 0);
+				n.setState({
+					bursts: o,
+					choices: f,
+					index: d(o, f),
 					scannedAt: Date.now(),
 					stale: !1,
-					status: r.length === 0 ? "No bursts found." : `${r.length} ${r.length === 1 ? "burst" : "bursts"}, ${s} frames.`
-				}), _();
+					status: o.length === 0 ? "No bursts found." : `${o.length} ${o.length === 1 ? "burst" : "bursts"}, ${p} frames.`
+				}), x();
 			} catch (e) {
-				o.setState({ status: `The scan failed: ${e instanceof Error ? e.message : String(e)}` });
+				n.setState({ status: `The scan failed: ${e instanceof Error ? e.message : String(e)}` });
 			} finally {
-				s = !1, o.setState({
+				r = !1, n.setState({
 					busy: !1,
 					progress: null
 				});
 			}
 		}
 	}
-	async function x() {
-		let n = l, r = o.getState().bursts.reduce((e, t) => e + t.frames.length - 1, 0);
-		if (!await t.ui.confirmDialog({
+	async function T() {
+		let t = o, a = n.getState().bursts.reduce((e, t) => e + t.frames.length - 1, 0);
+		if (!await e.ui.confirmDialog({
 			title: "Keep the best frame of every burst?",
-			message: `The kept frames are flagged pick and the other ${r} frames reject. Nothing is deleted, and Undo flags puts every flag back.`,
+			message: `The kept frames are flagged pick and the other ${a} frames reject. Nothing is deleted, and Undo flags puts every flag back.`,
 			confirmLabel: "Flag them"
-		}) || s || l !== n) return;
-		let { bursts: i, choices: a } = o.getState(), c = f(), u = i.filter((e) => e.frames.every((e) => e.ids.every((e) => c.has(e))));
-		await h.keepAll(u.map((t) => ({
-			burst: t,
-			keeperId: e(t, a)
-		}))), g();
+		}) || r || o !== t) return;
+		let { bursts: s, choices: c } = n.getState(), l = g(), u = s.filter((e) => e.frames.every((e) => e.ids.every((e) => l.has(e))));
+		await y.keepAll(u.map((e) => ({
+			burst: e,
+			keeperId: i(e, c)
+		}))), b();
 	}
-	let C = a.subscribe((e) => {
-		let { scannedAt: t, stale: n } = o.getState();
-		t !== null && !n && e.photos.length !== u && o.setState({ stale: !0 });
+	let E = t.subscribe((e, t) => {
+		if (e.photos === t.photos) return;
+		let { scannedAt: r, stale: i, bursts: a, choices: o } = n.getState();
+		r !== null && !i && m(e.photos) !== s && n.setState({ stale: !0 });
+		let l = c(a, _);
+		l !== a && n.setState({
+			bursts: l,
+			index: d(l, o)
+		});
+	}), D = Promise.resolve();
+	async function O(r) {
+		let i = n.getState().bursts.find((e) => e.id === r);
+		if (!i) return;
+		let a = C(i);
+		if (g().get(a)?.stackId === void 0) return;
+		let o = e.catalog.stackOf(a), s = new Set(u(i));
+		if (!o || o.cover === a || !o.ids.every((e) => s.has(e))) return;
+		let c = e.stores.useUIStore, l = c.getState().expandedStacks.has(o.stackId), d = t.getState().selectedIds, f = d.has(o.cover) && !d.has(a);
+		await e.catalog.setStack(o.ids, { cover: a });
+		let p = e.catalog.stackOf(a);
+		(l || f) && p && p.stackId !== o.stackId && (c.getState().expandedStacks.has(o.stackId) && c.getState().toggleStack(o.stackId), c.getState().expandedStacks.has(p.stackId) || c.getState().toggleStack(p.stackId));
+	}
+	let k = /* @__PURE__ */ new Map(), A = (e, t = 0) => {
+		clearTimeout(k.get(e)), k.delete(e), t > 0 ? k.set(e, setTimeout(() => A(e), t)) : D = D.then(() => O(e)).catch((e) => n.setState({ status: `The stack's cover couldn't move: ${e instanceof Error ? e.message : String(e)}` }));
+	}, j = !1, M = n.subscribe((e, t) => {
+		if (j || e.bursts === t.bursts && e.choices === t.choices) return;
+		let n = new Map(t.bursts.flatMap((e) => e.frames.map((n) => [n.id, i(e, t.choices)])));
+		for (let t of e.bursts) {
+			let r = new Set(t.frames.flatMap((e) => n.get(e.id) ?? []));
+			r.size > 0 && !r.has(i(t, e.choices)) && A(t.id);
+		}
 	});
-	return _(), {
-		store: o,
-		scan: b,
+	return x(), {
+		store: n,
+		scan: w,
 		stop() {
-			c = !0;
+			a = !0;
 		},
 		setOnlyBursts(e) {
-			o.setState({ onlyBursts: e }), _();
+			n.setState({ onlyBursts: e }), x();
 		},
-		sortByBurst: () => t.stores.useUIStore.getState().setSort(q, "asc"),
+		sortByBurst: () => e.stores.useUIStore.getState().setSort(J, "asc"),
 		choose(e, t) {
-			let r = {
-				...o.getState().choices,
+			let { bursts: r, choices: i } = n.getState(), a = (r.find((t) => t.id === e.id) ?? e).keeperId, { [e.id]: o, ...s } = i, c = t === void 0 || t === a ? s : {
+				...s,
 				[e.id]: t
 			};
-			o.setState({
-				choices: r,
-				index: n(o.getState().bursts, r)
-			});
+			j = !0;
+			try {
+				n.setState({
+					choices: c,
+					index: d(r, c)
+				});
+			} finally {
+				j = !1;
+			}
+			A(e.id, 500);
 		},
+		choiceOf: (e) => n.getState().choices[e.id],
 		async keep(e) {
-			await h.keep(e, y(e)), g();
+			await y.keep(e, C(e)), b();
 		},
-		keepAll: x,
+		keepAll: T,
 		async undo() {
-			await h.undo(), g();
+			await y.undo(), b();
 		},
-		stack: (e) => h.stack(e, y(e)),
-		select: (e) => h.select(e),
-		burstOf: v,
-		keeperOf: y,
-		openInDevelop(e) {
-			a.getState().select(e), t.navigation.goTo("develop");
+		stack: (e) => y.stack(e, C(e)),
+		select: (e) => y.select(e),
+		burstOf: S,
+		keeperOf: C,
+		openInDevelop(n) {
+			t.getState().select(n), e.navigation.goTo("develop");
 		},
 		dispose() {
-			c = !0, C(), p.clear();
+			a = !0;
+			for (let e of k.values()) clearTimeout(e);
+			k.clear(), E(), M(), v.clear();
 		}
 	};
 }
 //#endregion
 //#region src/index.tsx
-var Y = `${G}.panel`, X = `${G}.badge`, Z = `${G}.scan`, Q = {
-	select: `${G}.menu-select`,
-	keep: `${G}.menu-keep`,
-	stack: `${G}.menu-stack`
+var Y = `${K}.panel`, X = `${K}.badge`, Z = `${K}.scan`, Q = {
+	select: `${K}.menu-select`,
+	keep: `${K}.menu-keep`,
+	stack: `${K}.menu-stack`
 }, $ = null;
-function ae(e) {
-	s(e);
-	let t = J(e);
+function he(e) {
+	g(e);
+	let t = me(e);
 	$ = t;
 	function n({ photo: n }) {
 		let r = t.store((e) => e.index.get(n.id));
 		if (!r) return null;
-		let { ThumbnailBadge: i } = e.components, o = r.keeper ? `Frame ${r.position} of a ${r.count}-frame burst: the frame to keep` : `Frame ${r.position} of a ${r.count}-frame burst`;
-		return /* @__PURE__ */ a.createElement(i, { title: o }, r.keeper ? `★ ${r.position}/${r.count}` : `${r.position}/${r.count}`);
+		let { ThumbnailBadge: i } = e.components, a = r.keeper ? `Frame ${r.position} of a ${r.count}-frame burst: the frame to keep` : `Frame ${r.position} of a ${r.count}-frame burst`;
+		return /* @__PURE__ */ m.createElement(i, { title: a }, r.keeper ? `★ ${r.position}/${r.count}` : `${r.position}/${r.count}`);
 	}
-	let r = (e) => e.length > 0 && t.burstOf(e[0]) !== void 0, i = (e, n) => {
-		let r = t.burstOf(e[0]), i = r?.frames.find((t) => t.ids.includes(e[0]));
-		r && i && n(r, i.id);
+	let r = (e) => [...new Set(e.map((e) => t.burstOf(e)).filter((e) => e !== void 0))], i = (e) => r(e).length > 0, a = (e, t) => {
+		let [n] = r(e);
+		n && t(n);
+	}, o = (e) => {
+		let n = /* @__PURE__ */ new Set(), r;
+		for (let i of e) {
+			let e = t.burstOf(i), a = e?.frames.find((e) => e.ids.includes(i));
+			if (!e || !a) return null;
+			n.add(a.id), r = e;
+		}
+		let [i] = n;
+		return r && n.size === 1 ? {
+			burst: r,
+			frameId: i
+		} : null;
 	};
 	e.registerPanel({
 		id: Y,
-		title: "Bursts",
-		component: () => /* @__PURE__ */ a.createElement(p, { session: t }),
+		title: "Burst Detection",
+		component: () => /* @__PURE__ */ m.createElement(C, { session: t }),
 		defaultDock: {
 			module: "library",
 			direction: "right",
@@ -821,22 +863,23 @@ function ae(e) {
 		id: Q.select,
 		label: "Select burst",
 		order: 210,
-		enabled: r,
-		onClick: (e) => i(e, (e) => t.select(e))
+		enabled: i,
+		onClick: (e) => a(e, (e) => t.select(e))
 	}), e.registerGridMenuItem({
 		id: Q.keep,
 		label: "Keep this frame, reject the rest of its burst",
 		order: 211,
-		enabled: r,
-		onClick: (e) => i(e, (e, n) => {
-			t.choose(e, n), t.keep(e);
-		})
+		enabled: (e) => o(e) !== null,
+		onClick: (e) => {
+			let n = o(e);
+			n && (t.choose(n.burst, n.frameId), t.keep(n.burst));
+		}
 	}), e.registerGridMenuItem({
 		id: Q.stack,
 		label: "Stack burst behind its best frame",
 		order: 212,
-		enabled: r,
-		onClick: (e) => i(e, (e) => void t.stack(e))
+		enabled: i,
+		onClick: (e) => a(e, (e) => void t.stack(e))
 	}), e.registerKeybinding({
 		id: Z,
 		label: "Find bursts",
@@ -851,13 +894,13 @@ function ae(e) {
 			"sequence",
 			"culling"
 		],
-		fields: H
+		fields: fe
 	});
 }
-function oe() {
+function ge() {
 	$?.dispose(), $ = null;
 }
 //#endregion
-export { X as BADGE_ID, Z as KEYBINDING_ID, Q as MENU_IDS, Y as PANEL_ID, ae as activate, oe as deactivate };
+export { X as BADGE_ID, Z as KEYBINDING_ID, Q as MENU_IDS, Y as PANEL_ID, he as activate, ge as deactivate };
 
 //# sourceMappingURL=index.js.map

@@ -7,7 +7,7 @@
 import { createActions, type Actions } from "./actions";
 import { createAnalyzer, decodeToGray, type Analyzer } from "./analyze";
 import { scanBursts, type Burst, type EnginePhoto } from "./engine";
-import { buildIndex, burstSortKeys, compareByBurst, effectiveKeeper, type BurstInfo, type KeeperChoices } from "./model";
+import { buildIndex, burstSortKeys, carryChoices, compareByBurst, effectiveKeeper, followSay, memberIds, type BurstInfo, type KeeperChoices, type Say } from "./model";
 import type { AppStore, CatalogPhoto, FlagStatus, SafelightAPI } from "./safelight";
 import { scanOptionsFrom } from "./settings";
 import { wallClockMs } from "./time";
@@ -15,12 +15,17 @@ import { wallClockMs } from "./time";
 export const EXTENSION_ID = "burst-detection";
 export const FILTER_ID = `${EXTENSION_ID}.only-bursts`;
 export const SORT_ID = `${EXTENSION_ID}.sort`;
+/** How long a cover move asked for by a click waits: the second click of a
+ *  double-click puts the choice back within it, and nothing is written. */
+export const COVER_SETTLE_MS = 500;
 
 export interface BurstState {
   busy: boolean;
   progress: { done: number; total: number } | null;
   status: string;
   scannedAt: number | null;
+  /** Each burst's `keeperId` is its suggestion now: it follows flags and
+   *  ratings changed since the scan. */
   bursts: Burst[];
   choices: KeeperChoices;
   index: ReadonlyMap<string, BurstInfo>;
@@ -36,7 +41,10 @@ export interface Session {
   stop(): void;
   setOnlyBursts(on: boolean): void;
   sortByBurst(): void;
-  choose(burst: Burst, frameId: string): void;
+  /** Keep this frame of the burst; `undefined` goes back to the suggestion. */
+  choose(burst: Burst, frameId: string | undefined): void;
+  /** The person's own choice for the burst, if they made one. */
+  choiceOf(burst: Burst): string | undefined;
   keep(burst: Burst): Promise<void>;
   keepAll(): Promise<void>;
   undo(): Promise<void>;
@@ -69,6 +77,8 @@ export function createSession(api: SafelightAPI): Session {
   let cancelled = false;
   let generation = 0;
   let scannedCount = 0;
+  // Virtual copies are left out of bursts, so making one changes nothing a scan found.
+  const masterCount = (photos: readonly { copyOf?: string }[]): number => photos.reduce((n, photo) => (photo.copyOf ? n : n + 1), 0);
   let photosById: { source: readonly CatalogPhoto[]; map: Map<string, CatalogPhoto> } | null = null;
 
   const photoMap = (): Map<string, CatalogPhoto> => {
@@ -76,6 +86,8 @@ export function createSession(api: SafelightAPI): Session {
     if (photosById?.source !== source) photosById = { source, map: new Map(source.map((p) => [p.id, p])) };
     return photosById.map;
   };
+
+  const sayOf = (id: string): Say | undefined => photoMap().get(id);
 
   const analyzer: Analyzer = createAnalyzer({ readPreview: (id) => api.catalog.readPreview(id), decode: decodeToGray });
 
@@ -104,7 +116,11 @@ export function createSession(api: SafelightAPI): Session {
     return id === undefined ? undefined : store.getState().bursts.find((b) => b.id === id);
   };
 
-  const keeperOf = (burst: Burst): string => effectiveKeeper(burst, store.getState().choices);
+  // A burst handed in may predate a flag that moved its suggestion.
+  const keeperOf = (burst: Burst): string => {
+    const { bursts, choices } = store.getState();
+    return effectiveKeeper(bursts.find((b) => b.id === burst.id) ?? burst, choices);
+  };
 
   async function scan(): Promise<void> {
     if (scanning) return;
@@ -114,8 +130,8 @@ export function createSession(api: SafelightAPI): Session {
     store.setState({ busy: true, progress: { done: 0, total: 0 }, status: "Reading capture times…" });
     try {
       const photos: readonly EnginePhoto[] = catalog.getState().photos;
-      scannedCount = photos.length;
-      const found = await scanBursts(
+      scannedCount = masterCount(photos);
+      const measured = await scanBursts(
         {
           photos,
           isRaw: (filename) => api.library.isRawName(filename),
@@ -127,11 +143,13 @@ export function createSession(api: SafelightAPI): Session {
         },
         scanOptionsFrom((key, fallback) => api.settings.get(key, fallback)),
       );
-      if (found === null) {
+      if (measured === null) {
         store.setState({ status: "Stopped." });
         return;
       }
-      const choices: KeeperChoices = {};
+      const found = followSay(measured, sayOf);
+      const previous = store.getState();
+      const choices = carryChoices(previous.bursts, previous.choices, found);
       const frames = found.reduce((n, b) => n + b.frames.length, 0);
       store.setState({
         bursts: found,
@@ -166,9 +184,63 @@ export function createSession(api: SafelightAPI): Session {
     refreshActions();
   }
 
-  const unsubscribe = catalog.subscribe((state) => {
-    const { scannedAt, stale } = store.getState();
-    if (scannedAt !== null && !stale && state.photos.length !== scannedCount) store.setState({ stale: true });
+  const unfollowCatalog = catalog.subscribe((state, prev) => {
+    if (state.photos === prev.photos) return;
+    const { scannedAt, stale, bursts, choices } = store.getState();
+    if (scannedAt !== null && !stale && masterCount(state.photos) !== scannedCount) store.setState({ stale: true });
+    const followed = followSay(bursts, sayOf);
+    if (followed !== bursts) store.setState({ bursts: followed, index: buildIndex(followed, choices) });
+  });
+
+  // A stack made of one burst's files alone is covered by its keeper, so when
+  // the keeper moves the cover follows. Moves run one at a time and each reads
+  // the keeper when it runs, so the last one wins.
+  let covering: Promise<void> = Promise.resolve();
+  async function coverStack(burstId: string): Promise<void> {
+    const burst = store.getState().bursts.find((b) => b.id === burstId);
+    if (!burst) return;
+    const keeper = keeperOf(burst);
+    if (photoMap().get(keeper)?.stackId === undefined) return;
+    const stack = api.catalog.stackOf(keeper);
+    const members = new Set(memberIds(burst));
+    if (!stack || stack.cover === keeper || !stack.ids.every((id) => members.has(id))) return;
+    const ui = api.stores.useUIStore;
+    const wasOpen = ui.getState().expandedStacks.has(stack.stackId);
+    // A closed stack shows only its cover, so a selected cover would be hidden
+    // behind the new one while culling keys still act on it.
+    const selected = catalog.getState().selectedIds;
+    const hidesSelection = selected.has(stack.cover) && !selected.has(keeper);
+    await api.catalog.setStack(stack.ids, { cover: keeper });
+    // setStack makes a new stack, which opens collapsed. An open one stays open,
+    // so the frame the person was on stays in view.
+    const moved = api.catalog.stackOf(keeper);
+    if (!(wasOpen || hidesSelection) || !moved || moved.stackId === stack.stackId) return;
+    if (ui.getState().expandedStacks.has(stack.stackId)) ui.getState().toggleStack(stack.stackId);
+    if (!ui.getState().expandedStacks.has(moved.stackId)) ui.getState().toggleStack(moved.stackId);
+  }
+  const settling = new Map<string, ReturnType<typeof setTimeout>>();
+  const queueCover = (burstId: string, delayMs = 0): void => {
+    clearTimeout(settling.get(burstId));
+    settling.delete(burstId);
+    if (delayMs > 0) {
+      settling.set(burstId, setTimeout(() => queueCover(burstId), delayMs));
+      return;
+    }
+    covering = covering
+      .then(() => coverStack(burstId))
+      .catch((error: unknown) => store.setState({ status: `The stack's cover couldn't move: ${error instanceof Error ? error.message : String(error)}` }));
+  };
+  // A keeper moves when a frame's previous burst kept another frame. A burst
+  // new to the store, as on the first scan after opening the project, has no
+  // keeper to move from, so a cover the person set stays as they left it.
+  let choosing = false;
+  const unfollowKeepers = store.subscribe((state, prev) => {
+    if (choosing || (state.bursts === prev.bursts && state.choices === prev.choices)) return;
+    const before = new Map(prev.bursts.flatMap((burst) => burst.frames.map((frame) => [frame.id, effectiveKeeper(burst, prev.choices)] as const)));
+    for (const burst of state.bursts) {
+      const was = new Set(burst.frames.flatMap((frame) => before.get(frame.id) ?? []));
+      if (was.size > 0 && !was.has(effectiveKeeper(burst, state.choices))) queueCover(burst.id);
+    }
   });
 
   registerGridHooks();
@@ -185,9 +257,22 @@ export function createSession(api: SafelightAPI): Session {
     },
     sortByBurst: () => api.stores.useUIStore.getState().setSort(SORT_ID, "asc"),
     choose(burst, frameId) {
-      const choices = { ...store.getState().choices, [burst.id]: frameId };
-      store.setState({ choices, index: buildIndex(store.getState().bursts, choices) });
+      const { bursts, choices: before } = store.getState();
+      // The suggested frame is no choice of the person's: the keeper goes on
+      // following flags and ratings.
+      const suggested = (bursts.find((b) => b.id === burst.id) ?? burst).keeperId;
+      const { [burst.id]: _replaced, ...others } = before;
+      const choices = frameId === undefined || frameId === suggested ? others : { ...others, [burst.id]: frameId };
+      choosing = true;
+      try {
+        store.setState({ choices, index: buildIndex(bursts, choices) });
+      } finally {
+        choosing = false;
+      }
+      // Asked for even when the keeper stays, which puts a stale cover right.
+      queueCover(burst.id, COVER_SETTLE_MS);
     },
+    choiceOf: (burst) => store.getState().choices[burst.id],
     async keep(burst) {
       await actions.keep(burst, keeperOf(burst));
       refreshActions();
@@ -207,7 +292,10 @@ export function createSession(api: SafelightAPI): Session {
     },
     dispose() {
       cancelled = true;
-      unsubscribe();
+      for (const timer of settling.values()) clearTimeout(timer);
+      settling.clear();
+      unfollowCatalog();
+      unfollowKeepers();
       analyzer.clear();
     },
   };

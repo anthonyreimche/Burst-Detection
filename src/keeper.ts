@@ -37,15 +37,35 @@ export function frameScores(frames: readonly Measured[]): Map<string, number> {
   return scores;
 }
 
+/** A frame as the suggestion weighs it: its score and the person's say on it. */
+export interface Candidate {
+  id: string;
+  score: number;
+  rating: number;
+  flag: FlagStatus;
+}
+
+/** What decided a suggestion: the person's pick, their top rating, or the score alone. */
+export type KeeperReason = "pick" | "rating" | "score";
+
 /** A frame the person rejected is never suggested while another remains. Then their own say first (a pick, then the top rating), then the best score; earlier frames win ties. */
-export function chooseKeeper(frames: readonly Measured[]): string {
+export function rankKeeper(frames: readonly Candidate[]): { id: string; reason: KeeperReason } {
   const kept = frames.filter((f) => f.flag !== "reject");
   const candidates = kept.length > 0 ? kept : frames;
   const picked = candidates.filter((f) => f.flag === "pick");
   const topRating = Math.max(0, ...candidates.map((f) => f.rating));
-  const pool = picked.length > 0 ? picked : topRating > 0 ? candidates.filter((f) => f.rating === topRating) : candidates;
-  const scores = frameScores(frames);
+  const reason: KeeperReason = picked.length > 0 ? "pick" : topRating > 0 ? "rating" : "score";
+  const pool = reason === "pick" ? picked : reason === "rating" ? candidates.filter((f) => f.rating === topRating) : candidates;
   let keeper = pool[0];
-  for (const f of pool) if ((scores.get(f.id) ?? 0) > (scores.get(keeper.id) ?? 0)) keeper = f;
-  return keeper.id;
+  for (const f of pool) if (f.score > keeper.score) keeper = f;
+  return { id: keeper.id, reason };
+}
+
+export function pickKeeper(frames: readonly Candidate[]): string {
+  return rankKeeper(frames).id;
+}
+
+export function chooseKeeper(frames: readonly Measured[]): string {
+  const scores = frameScores(frames);
+  return pickKeeper(frames.map((f) => ({ id: f.id, score: scores.get(f.id) ?? 0, rating: f.rating, flag: f.flag })));
 }

@@ -135,6 +135,17 @@ describe("scanBursts", () => {
     expect(bursts[0].keeperId).toBe("b");
   });
 
+  it("respects a pick on the JPEG half of a RAW+JPEG frame", async () => {
+    const photos = [
+      photo("r1", 0, { filename: "IMG_1.ARW" }),
+      photo("r2", 0.3, { filename: "IMG_2.ARW" }),
+      photo("j2", 0.3, { filename: "IMG_2.JPG", flag: "pick" }),
+      photo("r3", 0.6, { filename: "IMG_3.ARW" }),
+    ];
+    const bursts = (await scanBursts(deps(photos, { r1: 500, r2: 1, r3: 1 }).d, OPTIONS))!;
+    expect(bursts[0].keeperId).toBe("r2");
+  });
+
   it("measures a few previews at a time and reports progress", async () => {
     const photos = Array.from({ length: 40 }, (_, i) => photo(`p${i}`, i * 0.1));
     const rig = deps(photos);

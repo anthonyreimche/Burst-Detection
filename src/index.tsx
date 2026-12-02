@@ -7,6 +7,7 @@ import { BurstPanel } from "./Panel";
 import { initRuntime, React } from "./rt";
 
 import type { SafelightAPI, ThumbnailBadgeProps } from "./safelight";
+import type { Burst } from "./engine";
 import { EXTENSION_ID, createSession, type Session } from "./session";
 import { SETTINGS_FIELDS } from "./settings";
 
@@ -31,19 +32,35 @@ export function activate(host: SafelightAPI): void {
     if (!info) return null;
     const { ThumbnailBadge } = host.components;
     const tip = info.keeper ? `Frame ${info.position} of a ${info.count}-frame burst: the frame to keep` : `Frame ${info.position} of a ${info.count}-frame burst`;
-    return <ThumbnailBadge title={tip}>{info.keeper ? `★ ${info.position}/${info.count}` : `${info.position}/${info.count}`}</ThumbnailBadge>;
+    return <ThumbnailBadge title={tip}>{info.keeper ? `★ ${info.position}/${info.count}` : `${info.position}/${info.count}`}</ThumbnailBadge>;
   }
 
-  const inBurst = (ids: string[]) => ids.length > 0 && current.burstOf(ids[0]) !== undefined;
-  const withBurst = (ids: string[], act: (burst: NonNullable<ReturnType<Session["burstOf"]>>, frameId: string) => void) => {
-    const burst = current.burstOf(ids[0]);
-    const frame = burst?.frames.find((f) => f.ids.includes(ids[0]));
-    if (burst && frame) act(burst, frame.id);
+  const burstsOf = (ids: readonly string[]): Burst[] => [...new Set(ids.map((id) => current.burstOf(id)).filter((burst) => burst !== undefined))];
+  const inBurst = (ids: string[]) => burstsOf(ids).length > 0;
+  const withBurst = (ids: string[], act: (burst: Burst) => void) => {
+    const [burst] = burstsOf(ids);
+    if (burst) act(burst);
+  };
+  // The menu hands over the selection, not the photo that was right-clicked, so
+  // "this frame" is only certain when every targeted file belongs to one burst
+  // frame: a photo outside every burst may be the one that was right-clicked.
+  const singleFrame = (ids: readonly string[]): { burst: Burst; frameId: string } | null => {
+    const frames = new Set<string>();
+    let found: Burst | undefined;
+    for (const id of ids) {
+      const burst = current.burstOf(id);
+      const frame = burst?.frames.find((f) => f.ids.includes(id));
+      if (!burst || !frame) return null;
+      frames.add(frame.id);
+      found = burst;
+    }
+    const [frameId] = frames;
+    return found && frames.size === 1 ? { burst: found, frameId } : null;
   };
 
   host.registerPanel({
     id: PANEL_ID,
-    title: "Bursts",
+    title: "Burst Detection",
     component: () => <BurstPanel session={current} />,
     defaultDock: { module: "library", direction: "right", order: 4, width: 300, height: 420 },
   });
@@ -53,12 +70,13 @@ export function activate(host: SafelightAPI): void {
     id: MENU_IDS.keep,
     label: "Keep this frame, reject the rest of its burst",
     order: 211,
-    enabled: inBurst,
-    onClick: (ids) =>
-      withBurst(ids, (burst, frameId) => {
-        current.choose(burst, frameId);
-        void current.keep(burst);
-      }),
+    enabled: (ids) => singleFrame(ids) !== null,
+    onClick: (ids) => {
+      const target = singleFrame(ids);
+      if (!target) return;
+      current.choose(target.burst, target.frameId);
+      void current.keep(target.burst);
+    },
   });
   host.registerGridMenuItem({
     id: MENU_IDS.stack,

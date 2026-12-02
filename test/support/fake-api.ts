@@ -20,9 +20,13 @@ import type {
   LibrarySortContribution,
   PanelContribution,
   ProgressBarProps,
+  RowProps,
   SafelightAPI,
   SettingsContribution,
+  StackProps,
+  TextProps,
   ThumbnailBadgeContribution,
+  ThumbnailProps,
   UITokens,
   KeyActionContribution,
 } from "../../src/safelight";
@@ -73,6 +77,8 @@ export interface Rig {
   /** Hold every preview read until the returned function is called. */
   hold(): () => void;
   setSettings(values: Record<string, unknown>): void;
+  /** How many times each fake component has rendered. */
+  renders: { thumbnail: number };
 }
 
 export function fakeApi(photos: CatalogPhoto[] = []): Rig {
@@ -88,6 +94,7 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
   const confirm: Rig["confirm"] = { answer: true, asked: [] };
   const gate: { promise: Promise<void> | null } = { promise: null };
   let values: Record<string, unknown> = {};
+  const renders = { thumbnail: 0 };
 
   const catalog = create<{
     photos: CatalogPhoto[];
@@ -105,8 +112,16 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
     selectAll: (ids) => void calls.push(`select ${(ids ?? []).join(",")}`),
     select: (id) => void calls.push(`open ${id}`),
   }));
-  const ui = create<{ setSort(field: string, direction: string): void }>()(() => ({
+  const ui = create<{ setSort(field: string, direction: string): void; expandedStacks: ReadonlySet<string>; toggleStack(stackId: string): void }>()((set) => ({
     setSort: (field, direction) => void calls.push(`sort ${field} ${direction}`),
+    expandedStacks: new Set<string>(),
+    toggleStack: (stackId) =>
+      set((s) => {
+        const next = new Set(s.expandedStacks);
+        if (next.has(stackId)) next.delete(stackId);
+        else next.add(stackId);
+        return { expandedStacks: next };
+      }),
   }));
 
   const Button = ({ variant: _v, size: _s, active, full: _f, children, ...rest }: ButtonProps) =>
@@ -114,6 +129,29 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
   const Card = ({ children }: CardProps) => React.createElement("section", null, children);
   const Badge = ({ children }: BadgeProps) => React.createElement("span", null, children);
   const ProgressBar = ({ value }: ProgressBarProps) => React.createElement("progress", { value }, null);
+  const Stack = ({ children }: StackProps) => React.createElement("div", null, children);
+  const Row = ({ children }: RowProps) => React.createElement("div", null, children);
+  const Text = ({ tone, size, truncate, selectable, role, title, children }: TextProps) =>
+    React.createElement("span", { "data-kit-text": size ?? "sm", "data-tone": tone ?? "primary", "data-truncate": truncate ? "true" : undefined, "data-selectable": selectable ? "true" : undefined, role, title }, children);
+  // As core's: the active cell is its listbox's one tab stop, and Enter opens it.
+  const Thumbnail = ({ photo: p, selected, active, onClick, onDoubleClick }: ThumbnailProps) => {
+    renders.thumbnail++;
+    return React.createElement(
+      "div",
+      {
+        role: "option",
+        "aria-selected": selected,
+        tabIndex: active ? 0 : -1,
+        "data-photo-id": p.id,
+        onClick: (e: React.MouseEvent) => onClick(p.id, e),
+        onDoubleClick: () => onDoubleClick?.(p.id),
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === "Enter") onDoubleClick?.(p.id);
+        },
+      },
+      React.createElement("img", { alt: p.filename }),
+    );
+  };
   const ThumbnailBadge = ({ children, title }: { children: React.ReactNode; title?: string }) => React.createElement("span", { "data-badge": "true", title }, children);
 
   const members = {
@@ -142,16 +180,39 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
         return new Blob(["preview"]);
       },
       requestThumbnail: (id: string) => void calls.push(`thumbnail ${id}`),
-      setStack: async (ids: string[], opts?: { cover?: string }) => void calls.push(`stack ${ids.join(",")} cover ${opts?.cover}`),
+      // As core's: a new stack of the photos, its cover marked.
+      setStack: async (ids: string[], opts?: { cover?: string }) => {
+        calls.push(`stack ${ids.join(",")} cover ${opts?.cover}`);
+        const stackId = `stack-${calls.length}`;
+        const cover = opts?.cover !== undefined && ids.includes(opts.cover) ? opts.cover : ids[0];
+        catalog.setState((s) => ({
+          photos: s.photos.map((p) => {
+            if (!ids.includes(p.id)) return p;
+            const { stackCover: _cover, ...rest } = p;
+            return p.id === cover ? { ...rest, stackId, stackCover: true as const } : { ...rest, stackId };
+          }),
+        }));
+      },
+      stackOf: (id: string) => {
+        const all = catalog.getState().photos;
+        const stackId = all.find((p) => p.id === id)?.stackId;
+        const members = stackId ? all.filter((p) => p.stackId === stackId) : [];
+        if (!stackId || members.length < 2) return null;
+        const marked = members.filter((m) => m.stackCover).map((m) => m.id).sort();
+        return { stackId, ids: members.map((m) => m.id), cover: marked[0] ?? members[0].id };
+      },
     },
     navigation: { goTo: (module: string) => void calls.push(`goto ${module}`) },
-    components: { ThumbnailBadge },
+    components: { Thumbnail, ThumbnailBadge },
     ui: {
       tokens: TOKENS,
       Button,
       Card,
       Badge,
       ProgressBar,
+      Stack,
+      Row,
+      Text,
       confirmDialog: async (options: ConfirmDialogOptions) => {
         confirm.asked.push(options);
         confirm.onAsk?.();
@@ -184,6 +245,7 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
       };
     },
     setSettings: (next) => void (values = next),
+    renders,
   };
 }
 

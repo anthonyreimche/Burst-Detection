@@ -1,7 +1,7 @@
 {
   "id": "burst-detection",
   "name": "Burst Detection",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Find bursts in your Library, frames shot in quick succession, and suggest the sharpest, best exposed frame of each. Show only bursts, sort them together, stack a burst behind its best frame, or flag the rest as rejects.",
   "author": "Anthony Reimche",
   "main": "dist/index.js",

@@ -1,8 +1,11 @@
-// What activate() registers: the Bursts panel in the Library, the grid filter
+// What activate() registers: the Burst Detection panel in the Library, the grid filter
 // and the Burst sort from the start (they stand aside until a scan), the
 // thumbnail badge, three right-click items, a shortcut and the settings, all
 // named under the manifest's id.
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import manifest from "../safelight.json";
 import { BADGE_ID, KEYBINDING_ID, MENU_IDS, PANEL_ID, activate, deactivate } from "../src/index";
@@ -17,7 +20,29 @@ describe("activate", () => {
     const rig = fakeApi();
     activate(rig.api);
     expect(rig.panels).toHaveLength(1);
-    expect(rig.panels[0]).toMatchObject({ id: PANEL_ID, title: "Bursts", defaultDock: { module: "library", direction: "right" } });
+    expect(rig.panels[0]).toMatchObject({ id: PANEL_ID, title: manifest.name, defaultDock: { module: "library", direction: "right" } });
+  });
+
+  it("names the panel in the README as the app shows it, by the extension's name", () => {
+    const readme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "README.md"), "utf8");
+    expect(readme).toContain(`**${manifest.name}** panel`);
+    expect(readme).not.toContain("**Bursts** panel");
+  });
+
+  it("tells in the README that bursts merged by a new scan go back to the suggestion", () => {
+    const readme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "README.md"), "utf8");
+    expect(readme).toMatch(/two bursts[^.]*become one[^.]*suggest/i);
+  });
+
+  it("tells in the README that found bursts and chosen frames last only while the project is open, and flags stay", () => {
+    const readme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "README.md"), "utf8");
+    expect(readme).toMatch(/only while the project is open/i);
+    expect(readme).toMatch(/flags[^.]*stay/i);
+  });
+
+  it("promises no keyboard route the Library doesn't give: Tab never reaches the panel there", () => {
+    const readme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "README.md"), "utf8");
+    expect(readme).not.toMatch(/tab stop/i);
   });
 
   it("registers the badge, the right-click items, the shortcut and the settings", () => {

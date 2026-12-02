@@ -6,6 +6,7 @@
 
 import { chooseBursts, collapseCompanions, groupByTime, splitAtSceneChanges, type Frame, type Shot } from "./burst";
 import { chooseKeeper, frameScores, type Measured } from "./keeper";
+import { frameSay } from "./model";
 import type { CatalogPhoto } from "./safelight";
 import { signatureDistance, type Analysis } from "./sharpness";
 import { cameraKey } from "./time";
@@ -139,15 +140,15 @@ export async function scanBursts(deps: ScanDeps, options: ScanOptions): Promise<
 
 function describeBurst(frames: Frame[], byId: ReadonlyMap<string, EnginePhoto>, analyses: ReadonlyMap<string, Analysis | null>): Burst {
   const measured: Measured[] = frames.map((frame) => {
-    const photo = byId.get(frame.id);
+    const say = frameSay(frame.ids, (id) => byId.get(id));
     const analysis = analyses.get(frame.id);
     return {
       id: frame.id,
       sharpness: analysis ? analysis.sharpness : Number.NaN,
       clipHigh: analysis?.clipHigh ?? 0,
       clipLow: analysis?.clipLow ?? 0,
-      rating: photo?.rating ?? 0,
-      flag: photo?.flag ?? "none",
+      rating: say?.rating ?? 0,
+      flag: say?.flag ?? "none",
     };
   });
   const scores = frameScores(measured);
