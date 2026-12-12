@@ -5,6 +5,9 @@
 // The catalogue is a zustand store whose applyFlag, selectAll and select record
 // what they were asked, and every registration is kept for a test to read.
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as React from "react";
 import { create } from "zustand";
 import { captureTimeMs } from "./capture-time";
@@ -79,9 +82,37 @@ export interface Rig {
   setSettings(values: Record<string, unknown>): void;
   /** How many times each fake component has rendered. */
   renders: { thumbnail: number };
+  /** Every key the extension asked api.i18n for, in any language. */
+  asked: Set<string>;
 }
 
-export function fakeApi(photos: CatalogPhoto[] = []): Rig {
+/** A locale file's message: text, or one text per plural category. */
+export type Message = string | ({ other: string } & Partial<Record<Intl.LDMLPluralRule, string>>);
+
+type Values = Readonly<Record<string, string | number>>;
+
+/** Picks the plural form by `count` and fills `{name}` placeholders, the way core does. */
+function format(message: Message, values: Values | undefined, language: string): string {
+  const count = values?.count;
+  const text = typeof message === "string" ? message : typeof count === "number" ? (message[new Intl.PluralRules(language).select(count)] ?? message.other) : message.other;
+  return text.replace(/\{(\w+)\}/g, (token, name: string) => (values?.[name] === undefined ? token : String(values[name])));
+}
+
+const LOCALES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "locales");
+
+/** A locale file of the extension's, by its language code. */
+export const locale = (code: string): Record<string, Message> => JSON.parse(readFileSync(join(LOCALES, `${code}.json`), "utf8"));
+
+/** In English the extension shows its keys, but for the plural forms en.json gives. */
+export function fakeApi(
+  photos: CatalogPhoto[] = [],
+  { language = "en", messages = language === "en" ? locale("en") : {} }: { language?: string; messages?: Record<string, Message> } = {},
+): Rig {
+  const asked = new Set<string>();
+  const t = (key: string, values?: Values): string => {
+    asked.add(key);
+    return format(messages[key] ?? key, values, language);
+  };
   const panels: PanelContribution[] = [];
   const badges: ThumbnailBadgeContribution[] = [];
   const menuItems: GridMenuItemContribution[] = [];
@@ -203,6 +234,13 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
       },
     },
     navigation: { goTo: (module: string) => void calls.push(`goto ${module}`) },
+    i18n: {
+      t,
+      useT: () => t,
+      language: () => language,
+      useLanguage: () => language,
+      onChange: () => () => {},
+    },
     components: { Thumbnail, ThumbnailBadge },
     ui: {
       tokens: TOKENS,
@@ -246,6 +284,7 @@ export function fakeApi(photos: CatalogPhoto[] = []): Rig {
     },
     setSettings: (next) => void (values = next),
     renders,
+    asked,
   };
 }
 

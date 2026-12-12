@@ -1,0 +1,10 @@
+{
+  "{count} bursts, {frames} frames.": {
+    "one": "{count} burst, {frames} frames.",
+    "other": "{count} bursts, {frames} frames."
+  },
+  "The kept frames are flagged pick and the other {count} frames reject. Nothing is deleted, and Undo flags puts every flag back.": {
+    "one": "The kept frames are flagged pick and the other {count} frame reject. Nothing is deleted, and Undo flags puts every flag back.",
+    "other": "The kept frames are flagged pick and the other {count} frames reject. Nothing is deleted, and Undo flags puts every flag back."
+  }
+}

@@ -39,7 +39,8 @@ interface TileProps {
 
 function Tile({ session, burst, frameId, photo, isKeeper, reason }: TileProps) {
   const { Thumbnail } = api.components;
-  const title = isKeeper ? `${photo.filename}\n${reason ? SUGGESTED[reason] : "Your choice of keeper"}` : `${photo.filename}\nClick to keep this frame instead`;
+  const t = api.i18n.useT();
+  const title = isKeeper ? `${photo.filename}\n${t(reason ? SUGGESTED[reason] : "Your choice of keeper")}` : `${photo.filename}\n${t("Click to keep this frame instead")}`;
   // A double-click opens the frame. Its first click has already chosen the
   // frame, so its second puts back the choice from before.
   const before = React.useRef<string | undefined>(undefined);
@@ -60,6 +61,7 @@ function Tile({ session, burst, frameId, photo, isKeeper, reason }: TileProps) {
 
 function BurstCard({ session, burst, photos }: { session: Session; burst: Burst; photos: ReadonlyMap<string, CatalogPhoto> }) {
   const { Card, Badge, Button, Row, Stack, Text } = api.ui;
+  const t = api.i18n.useT();
   const keeperId = session.store((state) => effectiveKeeper(burst, state.choices));
   const chosen = session.store((state) => state.choices[burst.id] === keeperId);
   const reason = chosen ? null : suggestion(burst, (id) => photos.get(id)).reason;
@@ -67,23 +69,23 @@ function BurstCard({ session, burst, photos }: { session: Session; burst: Burst;
     <Card>
       <Stack gap={6}>
         <Row gap={6} align="center">
-          <Badge>{burst.frames.length} frames</Badge>
-          <Text tone="secondary" truncate title={`${burstTime(burst.startMs)}, over ${burstSpan(burst)}`}>
+          <Badge>{t("{count} frames", { count: burst.frames.length })}</Badge>
+          <Text tone="secondary" truncate title={t("{time}, over {span}", { time: burstTime(burst.startMs), span: burstSpan(burst) })}>
             {burstTime(burst.startMs).slice(5)} · {burstSpan(burst)}
           </Text>
         </Row>
         <Row wrap gap={5}>
-          <Button size="sm" variant="ghost" title="Select every frame of this burst in the grid" onClick={() => session.select(burst)}>
-            Select
+          <Button size="sm" variant="ghost" title={t("Select every frame of this burst in the grid")} onClick={() => session.select(burst)}>
+            {t("Select")}
           </Button>
-          <Button size="sm" variant="ghost" title="Flag the kept frame as a pick and the others as rejects. Nothing is deleted." onClick={() => void session.keep(burst)}>
-            Keep best
+          <Button size="sm" variant="ghost" title={t("Flag the kept frame as a pick and the others as rejects. Nothing is deleted.")} onClick={() => void session.keep(burst)}>
+            {t("Keep best")}
           </Button>
-          <Button size="sm" variant="ghost" title="Show the burst as one stack in the grid, covered by the kept frame" onClick={() => void session.stack(burst)}>
-            Stack
+          <Button size="sm" variant="ghost" title={t("Show the burst as one stack in the grid, covered by the kept frame")} onClick={() => void session.stack(burst)}>
+            {t("Stack")}
           </Button>
         </Row>
-        <div role="listbox" aria-label="Frames of this burst">
+        <div role="listbox" aria-label={t("Frames of this burst")}>
           <Row wrap gap={5}>
             {burst.frames.map((frame) => {
               const photo = photos.get(frame.id);
@@ -100,6 +102,7 @@ function BurstCard({ session, burst, photos }: { session: Session; burst: Burst;
 // the burst cards and their thumbnails don't render again on every tick.
 function ScanControls({ session }: { session: Session }) {
   const { Button, ProgressBar, Text } = api.ui;
+  const t = api.i18n.useT();
   const busy = session.store((state) => state.busy);
   const progress = session.store((state) => state.progress);
   const status = session.store((state) => state.status);
@@ -107,23 +110,29 @@ function ScanControls({ session }: { session: Session }) {
   const stale = session.store((state) => state.stale);
   return (
     <>
-      <Button variant="primary" full disabled={busy} title="Group frames shot in quick succession, from the capture times already in your Library" onClick={() => void session.scan()}>
-        {busy ? (progress && progress.total > 0 ? `Measuring ${progress.done}/${progress.total}…` : "Reading capture times…") : scannedAt ? "Find bursts again" : "Find bursts"}
+      <Button variant="primary" full disabled={busy} title={t("Group frames shot in quick succession, from the capture times already in your Library")} onClick={() => void session.scan()}>
+        {busy
+          ? progress && progress.total > 0
+            ? t("Measuring {done}/{total}…", { done: progress.done, total: progress.total })
+            : t("Reading capture times…")
+          : scannedAt
+            ? t("Find bursts again")
+            : t("Find bursts")}
       </Button>
       {busy ? (
-        <Button size="sm" title="Stop the scan and keep nothing from it" onClick={() => session.stop()}>
-          Stop
+        <Button size="sm" title={t("Stop the scan and keep nothing from it")} onClick={() => session.stop()}>
+          {t("Stop")}
         </Button>
       ) : null}
-      {busy ? <ProgressBar value={progress && progress.total > 0 ? progress.done / progress.total : 0} indeterminate={!progress || progress.total === 0} label="Finding bursts" /> : null}
+      {busy ? <ProgressBar value={progress && progress.total > 0 ? progress.done / progress.total : 0} indeterminate={!progress || progress.total === 0} label={t("Finding bursts")} /> : null}
       {status ? (
         <Text tone="secondary" role="status" selectable>
-          {status}
+          {t(status.key, status.values)}
         </Text>
       ) : null}
       {stale && !busy ? (
         <Text tone="secondary" selectable>
-          The Library has changed since this scan.
+          {t("The Library has changed since this scan.")}
         </Text>
       ) : null}
     </>
@@ -132,6 +141,7 @@ function ScanControls({ session }: { session: Session }) {
 
 export function BurstPanel({ session }: { session: Session }) {
   const { Button, Row, Stack } = api.ui;
+  const t = api.i18n.useT();
   const bursts = session.store((state) => state.bursts);
   const onlyBursts = session.store((state) => state.onlyBursts);
   const canUndo = session.store((state) => state.canUndo);
@@ -146,24 +156,24 @@ export function BurstPanel({ session }: { session: Session }) {
       <ScanControls session={session} />
       {live.length > 0 || onlyBursts ? (
         <Row wrap gap={5}>
-          <Button size="sm" active={onlyBursts} aria-pressed={onlyBursts} title="Hide every photo that is not in a burst" onClick={() => session.setOnlyBursts(!onlyBursts)}>
-            Only bursts
+          <Button size="sm" active={onlyBursts} aria-pressed={onlyBursts} title={t("Hide every photo that is not in a burst")} onClick={() => session.setOnlyBursts(!onlyBursts)}>
+            {t("Only bursts")}
           </Button>
-          <Button size="sm" title="Sort the grid by time with each burst's frames together" onClick={() => session.sortByBurst()}>
-            Sort by burst
+          <Button size="sm" title={t("Sort the grid by time with each burst's frames together")} onClick={() => session.sortByBurst()}>
+            {t("Sort by burst")}
           </Button>
-          <Button size="sm" title="Flag the kept frame of every burst as a pick and the rest as rejects. Nothing is deleted." onClick={() => void session.keepAll()}>
-            Keep best of all
+          <Button size="sm" title={t("Flag the kept frame of every burst as a pick and the rest as rejects. Nothing is deleted.")} onClick={() => void session.keepAll()}>
+            {t("Keep best of all")}
           </Button>
-          <Button size="sm" disabled={!canUndo} title="Put back the flags these buttons changed" onClick={() => void session.undo()}>
-            Undo flags
+          <Button size="sm" disabled={!canUndo} title={t("Put back the flags these buttons changed")} onClick={() => void session.undo()}>
+            {t("Undo flags")}
           </Button>
         </Row>
       ) : null}
       {cards}
       {live.length > shown ? (
         <Button size="sm" onClick={() => setShown(shown + PAGE)}>
-          Show more ({live.length - shown} left)
+          {t("Show more ({count} left)", { count: live.length - shown })}
         </Button>
       ) : null}
     </Stack>

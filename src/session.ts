@@ -19,10 +19,16 @@ export const SORT_ID = `${EXTENSION_ID}.sort`;
  *  double-click puts the choice back within it, and nothing is written. */
 export const COVER_SETTLE_MS = 500;
 
+/** A status line as its English message and values, translated where it shows. */
+export interface StatusText {
+  key: string;
+  values?: Readonly<Record<string, string | number>>;
+}
+
 export interface BurstState {
   busy: boolean;
   progress: { done: number; total: number } | null;
-  status: string;
+  status: StatusText | null;
   scannedAt: number | null;
   /** Each burst's `keeperId` is its suggestion now: it follows flags and
    *  ratings changed since the scan. */
@@ -63,7 +69,7 @@ export function createSession(api: SafelightAPI): Session {
   const store = api.stores.create<BurstState>()(() => ({
     busy: false,
     progress: null,
-    status: "",
+    status: null,
     scannedAt: null,
     bursts: [],
     choices: {},
@@ -127,7 +133,7 @@ export function createSession(api: SafelightAPI): Session {
     scanning = true;
     cancelled = false;
     generation++;
-    store.setState({ busy: true, progress: { done: 0, total: 0 }, status: "Reading capture times…" });
+    store.setState({ busy: true, progress: { done: 0, total: 0 }, status: { key: "Reading capture times…" } });
     try {
       const photos: readonly EnginePhoto[] = catalog.getState().photos;
       scannedCount = masterCount(photos);
@@ -138,13 +144,13 @@ export function createSession(api: SafelightAPI): Session {
           captureTime: (exif) => api.library.captureTimeMs(exif),
           analyze: (photo) => analyzer(photo),
           yieldToUi: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
-          onProgress: (done, total) => store.setState({ progress: { done, total }, status: "Measuring frames…" }),
+          onProgress: (done, total) => store.setState({ progress: { done, total }, status: { key: "Measuring frames…" } }),
           cancelled: () => cancelled,
         },
         scanOptionsFrom((key, fallback) => api.settings.get(key, fallback)),
       );
       if (measured === null) {
-        store.setState({ status: "Stopped." });
+        store.setState({ status: { key: "Stopped." } });
         return;
       }
       const found = followSay(measured, sayOf);
@@ -157,11 +163,11 @@ export function createSession(api: SafelightAPI): Session {
         index: buildIndex(found, choices),
         scannedAt: Date.now(),
         stale: false,
-        status: found.length === 0 ? "No bursts found." : `${found.length} ${found.length === 1 ? "burst" : "bursts"}, ${frames} frames.`,
+        status: found.length === 0 ? { key: "No bursts found." } : { key: "{count} bursts, {frames} frames.", values: { count: found.length, frames } },
       });
       registerGridHooks();
     } catch (error) {
-      store.setState({ status: `The scan failed: ${error instanceof Error ? error.message : String(error)}` });
+      store.setState({ status: { key: "The scan failed: {error}", values: { error: error instanceof Error ? error.message : String(error) } } });
     } finally {
       scanning = false;
       store.setState({ busy: false, progress: null });
@@ -171,10 +177,11 @@ export function createSession(api: SafelightAPI): Session {
   async function keepAll(): Promise<void> {
     const stamp = generation;
     const frames = store.getState().bursts.reduce((n, b) => n + b.frames.length - 1, 0);
+    const { t } = api.i18n;
     const confirmed = await api.ui.confirmDialog({
-      title: "Keep the best frame of every burst?",
-      message: `The kept frames are flagged pick and the other ${frames} frames reject. Nothing is deleted, and Undo flags puts every flag back.`,
-      confirmLabel: "Flag them",
+      title: t("Keep the best frame of every burst?"),
+      message: t("The kept frames are flagged pick and the other {count} frames reject. Nothing is deleted, and Undo flags puts every flag back.", { count: frames }),
+      confirmLabel: t("Flag them"),
     });
     if (!confirmed || scanning || generation !== stamp) return;
     const { bursts, choices } = store.getState();
@@ -228,7 +235,7 @@ export function createSession(api: SafelightAPI): Session {
     }
     covering = covering
       .then(() => coverStack(burstId))
-      .catch((error: unknown) => store.setState({ status: `The stack's cover couldn't move: ${error instanceof Error ? error.message : String(error)}` }));
+      .catch((error: unknown) => store.setState({ status: { key: "The stack's cover couldn't move: {error}", values: { error: error instanceof Error ? error.message : String(error) } } }));
   };
   // A keeper moves when a frame's previous burst kept another frame. A burst
   // new to the store, as on the first scan after opening the project, has no

@@ -31,7 +31,9 @@ export function activate(host: SafelightAPI): void {
     const info = current.store((state) => state.index.get(photo.id));
     if (!info) return null;
     const { ThumbnailBadge } = host.components;
-    const tip = info.keeper ? `Frame ${info.position} of a ${info.count}-frame burst: the frame to keep` : `Frame ${info.position} of a ${info.count}-frame burst`;
+    const t = host.i18n.useT();
+    const values = { position: info.position, count: info.count };
+    const tip = info.keeper ? t("Frame {position} of a {count}-frame burst: the frame to keep", values) : t("Frame {position} of a {count}-frame burst", values);
     return <ThumbnailBadge title={tip}>{info.keeper ? `★ ${info.position}/${info.count}` : `${info.position}/${info.count}`}</ThumbnailBadge>;
   }
 

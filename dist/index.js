@@ -136,48 +136,51 @@ var y = {
 	score: "Suggested keeper: the sharpest, best exposed frame"
 };
 function b({ session: e, burst: t, frameId: n, photo: r, isKeeper: i, reason: a }) {
-	let { Thumbnail: o } = h.components, s = i ? `${r.filename}\n${a ? y[a] : "Your choice of keeper"}` : `${r.filename}\nClick to keep this frame instead`, c = m.useRef(void 0);
-	return /* @__PURE__ */ m.createElement("div", { title: s }, /* @__PURE__ */ m.createElement(o, {
+	let { Thumbnail: o } = h.components, s = h.i18n.useT(), c = i ? `${r.filename}\n${s(a ? y[a] : "Your choice of keeper")}` : `${r.filename}\n${s("Click to keep this frame instead")}`, l = m.useRef(void 0);
+	return /* @__PURE__ */ m.createElement("div", { title: c }, /* @__PURE__ */ m.createElement(o, {
 		photo: r,
 		size: 64,
 		selected: i,
 		active: i,
 		onClick: (r, i) => {
-			i.detail >= 2 ? e.choose(t, c.current) : (c.current = e.choiceOf(t), e.choose(t, n));
+			i.detail >= 2 ? e.choose(t, l.current) : (l.current = e.choiceOf(t), e.choose(t, n));
 		},
 		onDoubleClick: (t) => e.openInDevelop(t)
 	}));
 }
 function x({ session: e, burst: t, photos: n }) {
-	let { Card: r, Badge: a, Button: s, Row: c, Stack: l, Text: u } = h.ui, d = e.store((e) => i(t, e.choices)), f = e.store((e) => e.choices[t.id] === d) ? null : o(t, (e) => n.get(e)).reason;
+	let { Card: r, Badge: a, Button: s, Row: c, Stack: l, Text: u } = h.ui, d = h.i18n.useT(), f = e.store((e) => i(t, e.choices)), p = e.store((e) => e.choices[t.id] === f) ? null : o(t, (e) => n.get(e)).reason;
 	return /* @__PURE__ */ m.createElement(r, null, /* @__PURE__ */ m.createElement(l, { gap: 6 }, /* @__PURE__ */ m.createElement(c, {
 		gap: 6,
 		align: "center"
-	}, /* @__PURE__ */ m.createElement(a, null, t.frames.length, " frames"), /* @__PURE__ */ m.createElement(u, {
+	}, /* @__PURE__ */ m.createElement(a, null, d("{count} frames", { count: t.frames.length })), /* @__PURE__ */ m.createElement(u, {
 		tone: "secondary",
 		truncate: !0,
-		title: `${_(t.startMs)}, over ${v(t)}`
+		title: d("{time}, over {span}", {
+			time: _(t.startMs),
+			span: v(t)
+		})
 	}, _(t.startMs).slice(5), " · ", v(t))), /* @__PURE__ */ m.createElement(c, {
 		wrap: !0,
 		gap: 5
 	}, /* @__PURE__ */ m.createElement(s, {
 		size: "sm",
 		variant: "ghost",
-		title: "Select every frame of this burst in the grid",
+		title: d("Select every frame of this burst in the grid"),
 		onClick: () => e.select(t)
-	}, "Select"), /* @__PURE__ */ m.createElement(s, {
+	}, d("Select")), /* @__PURE__ */ m.createElement(s, {
 		size: "sm",
 		variant: "ghost",
-		title: "Flag the kept frame as a pick and the others as rejects. Nothing is deleted.",
+		title: d("Flag the kept frame as a pick and the others as rejects. Nothing is deleted."),
 		onClick: () => void e.keep(t)
-	}, "Keep best"), /* @__PURE__ */ m.createElement(s, {
+	}, d("Keep best")), /* @__PURE__ */ m.createElement(s, {
 		size: "sm",
 		variant: "ghost",
-		title: "Show the burst as one stack in the grid, covered by the kept frame",
+		title: d("Show the burst as one stack in the grid, covered by the kept frame"),
 		onClick: () => void e.stack(t)
-	}, "Stack")), /* @__PURE__ */ m.createElement("div", {
+	}, d("Stack"))), /* @__PURE__ */ m.createElement("div", {
 		role: "listbox",
-		"aria-label": "Frames of this burst"
+		"aria-label": d("Frames of this burst")
 	}, /* @__PURE__ */ m.createElement(c, {
 		wrap: !0,
 		gap: 5
@@ -189,77 +192,80 @@ function x({ session: e, burst: t, photos: n }) {
 			burst: t,
 			frameId: r.id,
 			photo: i,
-			isKeeper: r.id === d,
-			reason: f
+			isKeeper: r.id === f,
+			reason: p
 		}) : null;
 	})))));
 }
 function S({ session: e }) {
-	let { Button: t, ProgressBar: n, Text: r } = h.ui, i = e.store((e) => e.busy), a = e.store((e) => e.progress), o = e.store((e) => e.status), s = e.store((e) => e.scannedAt), c = e.store((e) => e.stale);
+	let { Button: t, ProgressBar: n, Text: r } = h.ui, i = h.i18n.useT(), a = e.store((e) => e.busy), o = e.store((e) => e.progress), s = e.store((e) => e.status), c = e.store((e) => e.scannedAt), l = e.store((e) => e.stale);
 	return /* @__PURE__ */ m.createElement(m.Fragment, null, /* @__PURE__ */ m.createElement(t, {
 		variant: "primary",
 		full: !0,
-		disabled: i,
-		title: "Group frames shot in quick succession, from the capture times already in your Library",
+		disabled: a,
+		title: i("Group frames shot in quick succession, from the capture times already in your Library"),
 		onClick: () => void e.scan()
-	}, i ? a && a.total > 0 ? `Measuring ${a.done}/${a.total}…` : "Reading capture times…" : s ? "Find bursts again" : "Find bursts"), i ? /* @__PURE__ */ m.createElement(t, {
+	}, a ? o && o.total > 0 ? i("Measuring {done}/{total}…", {
+		done: o.done,
+		total: o.total
+	}) : i("Reading capture times…") : i(c ? "Find bursts again" : "Find bursts")), a ? /* @__PURE__ */ m.createElement(t, {
 		size: "sm",
-		title: "Stop the scan and keep nothing from it",
+		title: i("Stop the scan and keep nothing from it"),
 		onClick: () => e.stop()
-	}, "Stop") : null, i ? /* @__PURE__ */ m.createElement(n, {
-		value: a && a.total > 0 ? a.done / a.total : 0,
-		indeterminate: !a || a.total === 0,
-		label: "Finding bursts"
-	}) : null, o ? /* @__PURE__ */ m.createElement(r, {
+	}, i("Stop")) : null, a ? /* @__PURE__ */ m.createElement(n, {
+		value: o && o.total > 0 ? o.done / o.total : 0,
+		indeterminate: !o || o.total === 0,
+		label: i("Finding bursts")
+	}) : null, s ? /* @__PURE__ */ m.createElement(r, {
 		tone: "secondary",
 		role: "status",
 		selectable: !0
-	}, o) : null, c && !i ? /* @__PURE__ */ m.createElement(r, {
+	}, i(s.key, s.values)) : null, l && !a ? /* @__PURE__ */ m.createElement(r, {
 		tone: "secondary",
 		selectable: !0
-	}, "The Library has changed since this scan.") : null);
+	}, i("The Library has changed since this scan.")) : null);
 }
 function C({ session: e }) {
-	let { Button: t, Row: n, Stack: r } = h.ui, i = e.store((e) => e.bursts), a = e.store((e) => e.onlyBursts), o = e.store((e) => e.canUndo), s = h.stores.useCatalogStore((e) => e.photos), c = m.useMemo(() => new Map(s.map((e) => [e.id, e])), [s]), [l, u] = m.useState(40), d = m.useMemo(() => i.filter((e) => e.frames.every((e) => c.has(e.id))), [i, c]), f = m.useMemo(() => d.slice(0, l).map((t) => /* @__PURE__ */ m.createElement(x, {
+	let { Button: t, Row: n, Stack: r } = h.ui, i = h.i18n.useT(), a = e.store((e) => e.bursts), o = e.store((e) => e.onlyBursts), s = e.store((e) => e.canUndo), c = h.stores.useCatalogStore((e) => e.photos), l = m.useMemo(() => new Map(c.map((e) => [e.id, e])), [c]), [u, d] = m.useState(40), f = m.useMemo(() => a.filter((e) => e.frames.every((e) => l.has(e.id))), [a, l]), p = m.useMemo(() => f.slice(0, u).map((t) => /* @__PURE__ */ m.createElement(x, {
 		key: t.id,
 		session: e,
 		burst: t,
-		photos: c
+		photos: l
 	})), [
-		d,
+		f,
+		u,
 		l,
-		c,
 		e
 	]);
 	return /* @__PURE__ */ m.createElement(r, {
 		gap: 8,
 		style: { padding: 12 }
-	}, /* @__PURE__ */ m.createElement(S, { session: e }), d.length > 0 || a ? /* @__PURE__ */ m.createElement(n, {
+	}, /* @__PURE__ */ m.createElement(S, { session: e }), f.length > 0 || o ? /* @__PURE__ */ m.createElement(n, {
 		wrap: !0,
 		gap: 5
 	}, /* @__PURE__ */ m.createElement(t, {
 		size: "sm",
-		active: a,
-		"aria-pressed": a,
-		title: "Hide every photo that is not in a burst",
-		onClick: () => e.setOnlyBursts(!a)
-	}, "Only bursts"), /* @__PURE__ */ m.createElement(t, {
+		active: o,
+		"aria-pressed": o,
+		title: i("Hide every photo that is not in a burst"),
+		onClick: () => e.setOnlyBursts(!o)
+	}, i("Only bursts")), /* @__PURE__ */ m.createElement(t, {
 		size: "sm",
-		title: "Sort the grid by time with each burst's frames together",
+		title: i("Sort the grid by time with each burst's frames together"),
 		onClick: () => e.sortByBurst()
-	}, "Sort by burst"), /* @__PURE__ */ m.createElement(t, {
+	}, i("Sort by burst")), /* @__PURE__ */ m.createElement(t, {
 		size: "sm",
-		title: "Flag the kept frame of every burst as a pick and the rest as rejects. Nothing is deleted.",
+		title: i("Flag the kept frame of every burst as a pick and the rest as rejects. Nothing is deleted."),
 		onClick: () => void e.keepAll()
-	}, "Keep best of all"), /* @__PURE__ */ m.createElement(t, {
+	}, i("Keep best of all")), /* @__PURE__ */ m.createElement(t, {
 		size: "sm",
-		disabled: !o,
-		title: "Put back the flags these buttons changed",
+		disabled: !s,
+		title: i("Put back the flags these buttons changed"),
 		onClick: () => void e.undo()
-	}, "Undo flags")) : null, f, d.length > l ? /* @__PURE__ */ m.createElement(t, {
+	}, i("Undo flags"))) : null, p, f.length > u ? /* @__PURE__ */ m.createElement(t, {
 		size: "sm",
-		onClick: () => u(l + 40)
-	}, "Show more (", d.length - l, " left)") : null);
+		onClick: () => d(u + 40)
+	}, i("Show more ({count} left)", { count: f.length - u })) : null);
 }
 //#endregion
 //#region src/actions.ts
@@ -622,7 +628,7 @@ function me(e) {
 	let t = e.stores.useCatalogStore, n = e.stores.create()(() => ({
 		busy: !1,
 		progress: null,
-		status: "",
+		status: null,
 		scannedAt: null,
 		bursts: [],
 		choices: {},
@@ -675,7 +681,7 @@ function me(e) {
 					done: 0,
 					total: 0
 				},
-				status: "Reading capture times…"
+				status: { key: "Reading capture times…" }
 			});
 			try {
 				let r = t.getState().photos;
@@ -691,12 +697,12 @@ function me(e) {
 							done: e,
 							total: t
 						},
-						status: "Measuring frames…"
+						status: { key: "Measuring frames…" }
 					}),
 					cancelled: () => a
 				}, pe((t, n) => e.settings.get(t, n)));
 				if (i === null) {
-					n.setState({ status: "Stopped." });
+					n.setState({ status: { key: "Stopped." } });
 					return;
 				}
 				let o = c(i, _), u = n.getState(), f = l(u.bursts, u.choices, o), p = o.reduce((e, t) => e + t.frames.length, 0);
@@ -706,10 +712,19 @@ function me(e) {
 					index: d(o, f),
 					scannedAt: Date.now(),
 					stale: !1,
-					status: o.length === 0 ? "No bursts found." : `${o.length} ${o.length === 1 ? "burst" : "bursts"}, ${p} frames.`
+					status: o.length === 0 ? { key: "No bursts found." } : {
+						key: "{count} bursts, {frames} frames.",
+						values: {
+							count: o.length,
+							frames: p
+						}
+					}
 				}), x();
 			} catch (e) {
-				n.setState({ status: `The scan failed: ${e instanceof Error ? e.message : String(e)}` });
+				n.setState({ status: {
+					key: "The scan failed: {error}",
+					values: { error: e instanceof Error ? e.message : String(e) }
+				} });
 			} finally {
 				r = !1, n.setState({
 					busy: !1,
@@ -719,16 +734,16 @@ function me(e) {
 		}
 	}
 	async function T() {
-		let t = o, a = n.getState().bursts.reduce((e, t) => e + t.frames.length - 1, 0);
+		let t = o, a = n.getState().bursts.reduce((e, t) => e + t.frames.length - 1, 0), { t: s } = e.i18n;
 		if (!await e.ui.confirmDialog({
-			title: "Keep the best frame of every burst?",
-			message: `The kept frames are flagged pick and the other ${a} frames reject. Nothing is deleted, and Undo flags puts every flag back.`,
-			confirmLabel: "Flag them"
+			title: s("Keep the best frame of every burst?"),
+			message: s("The kept frames are flagged pick and the other {count} frames reject. Nothing is deleted, and Undo flags puts every flag back.", { count: a }),
+			confirmLabel: s("Flag them")
 		}) || r || o !== t) return;
-		let { bursts: s, choices: c } = n.getState(), l = g(), u = s.filter((e) => e.frames.every((e) => e.ids.every((e) => l.has(e))));
-		await y.keepAll(u.map((e) => ({
+		let { bursts: c, choices: l } = n.getState(), u = g(), d = c.filter((e) => e.frames.every((e) => e.ids.every((e) => u.has(e))));
+		await y.keepAll(d.map((e) => ({
 			burst: e,
-			keeperId: i(e, c)
+			keeperId: i(e, l)
 		}))), b();
 	}
 	let E = t.subscribe((e, t) => {
@@ -754,7 +769,10 @@ function me(e) {
 		(l || f) && p && p.stackId !== o.stackId && (c.getState().expandedStacks.has(o.stackId) && c.getState().toggleStack(o.stackId), c.getState().expandedStacks.has(p.stackId) || c.getState().toggleStack(p.stackId));
 	}
 	let k = /* @__PURE__ */ new Map(), A = (e, t = 0) => {
-		clearTimeout(k.get(e)), k.delete(e), t > 0 ? k.set(e, setTimeout(() => A(e), t)) : D = D.then(() => O(e)).catch((e) => n.setState({ status: `The stack's cover couldn't move: ${e instanceof Error ? e.message : String(e)}` }));
+		clearTimeout(k.get(e)), k.delete(e), t > 0 ? k.set(e, setTimeout(() => A(e), t)) : D = D.then(() => O(e)).catch((e) => n.setState({ status: {
+			key: "The stack's cover couldn't move: {error}",
+			values: { error: e instanceof Error ? e.message : String(e) }
+		} }));
 	}, j = !1, M = n.subscribe((e, t) => {
 		if (j || e.bursts === t.bursts && e.choices === t.choices) return;
 		let n = new Map(t.bursts.flatMap((e) => e.frames.map((n) => [n.id, i(e, t.choices)])));
@@ -825,8 +843,11 @@ function he(e) {
 	function n({ photo: n }) {
 		let r = t.store((e) => e.index.get(n.id));
 		if (!r) return null;
-		let { ThumbnailBadge: i } = e.components, a = r.keeper ? `Frame ${r.position} of a ${r.count}-frame burst: the frame to keep` : `Frame ${r.position} of a ${r.count}-frame burst`;
-		return /* @__PURE__ */ m.createElement(i, { title: a }, r.keeper ? `★ ${r.position}/${r.count}` : `${r.position}/${r.count}`);
+		let { ThumbnailBadge: i } = e.components, a = e.i18n.useT(), o = {
+			position: r.position,
+			count: r.count
+		}, s = r.keeper ? a("Frame {position} of a {count}-frame burst: the frame to keep", o) : a("Frame {position} of a {count}-frame burst", o);
+		return /* @__PURE__ */ m.createElement(i, { title: s }, r.keeper ? `★ ${r.position}/${r.count}` : `${r.position}/${r.count}`);
 	}
 	let r = (e) => [...new Set(e.map((e) => t.burstOf(e)).filter((e) => e !== void 0))], i = (e) => r(e).length > 0, a = (e, t) => {
 		let [n] = r(e);

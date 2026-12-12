@@ -27,6 +27,10 @@ The bursts found and the frames you chose last only while the project is open: a
 
 If you've already picked a frame (on the RAW or its JPEG), that one. This follows flags and ratings as they change, so flagging a frame pick in the grid after a scan makes it the suggestion straight away. A rejected frame is never suggested while another remains. Otherwise the highest rated frame, if any is rated. Otherwise the sharpest frame: the variance of the Laplacian of the preview, shrunk to a fixed size so frames compare, less a penalty for blown highlights and, more lightly, crushed shadows. A frame that couldn't be measured scores zero. A tie goes to the earlier frame.
 
+## Languages
+
+From 1.1.0, on Safelight 3.2.11 or newer, the panel, its right-click items, shortcut, sort and Preferences ▸ Burst Detection follow Safelight's language: English, French, German, Simplified Chinese and Traditional Chinese. The translations are in `locales/`, keyed by the English text; `locales/en.json` holds only the English plural forms.
+
 ## Install and develop
 
 ```bash

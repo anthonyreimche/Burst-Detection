@@ -72,6 +72,7 @@ describe("activate", () => {
 
   it("is a Library extension that needs api.library.isRawName", () => {
     expect(manifest.categories).toContain("library");
-    expect(manifest.minAppVersion).toBe("3.2.9");
+    const [major, minor, patch] = manifest.minAppVersion.split(".").map(Number);
+    expect(major * 1e6 + minor * 1e3 + patch).toBeGreaterThanOrEqual(3_002_009);
   });
 });
