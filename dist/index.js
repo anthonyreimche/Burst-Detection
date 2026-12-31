@@ -379,31 +379,40 @@ async function ne(e) {
 		t.close();
 	}
 }
-function re({ readPreview: e, decode: t }) {
-	let n = /* @__PURE__ */ new Map();
-	return Object.assign(async (r) => {
-		let i = n.get(r.id);
-		if (i) return i;
-		let a = await e(r.id);
-		if (!a) return null;
+function re({ readPreview: e, decode: t, contentsOf: n }) {
+	let r = /* @__PURE__ */ new Map();
+	return Object.assign(async (i) => {
+		let a = n(i), o = r.get(i.id);
+		if (o && o.contents === a) return o.analysis;
+		let s = await e(i.id);
+		if (!s) return null;
 		try {
-			let { gray: e, width: i, height: o } = await t(a), s = te(e, i, o);
-			return n.set(r.id, s), s;
+			let { gray: e, width: n, height: o } = await t(s), c = te(e, n, o);
+			return r.set(i.id, {
+				contents: a,
+				analysis: c
+			}), c;
 		} catch {
 			return null;
 		}
-	}, { clear: () => n.clear() });
+	}, { clear: () => r.clear() });
+}
+//#endregion
+//#region src/contents.ts
+function ie(e) {
+	let t = h.catalog.contentsRevision?.(e);
+	return t !== void 0 && e.fileModified === void 0 ? `${t} unread` : t;
 }
 //#endregion
 //#region src/burst.ts
-var ie = 2e3, ae = new Intl.Collator("en", { numeric: !0 });
+var ae = 2e3, oe = new Intl.Collator("en", { numeric: !0 });
 function P(e, t) {
-	return e.timeMs - t.timeMs || ae.compare(e.name, t.name) || (e.id < t.id ? -1 : +(e.id > t.id));
+	return e.timeMs - t.timeMs || oe.compare(e.name, t.name) || (e.id < t.id ? -1 : +(e.id > t.id));
 }
-function oe(e, t) {
+function se(e, t) {
 	return e.camera < t.camera ? -1 : e.camera > t.camera ? 1 : P(e, t);
 }
-function se(e) {
+function ce(e) {
 	let t = /* @__PURE__ */ new Map();
 	for (let n of e) {
 		let e = `${n.camera}\n${n.stem}`, r = t.get(e);
@@ -423,12 +432,12 @@ function se(e) {
 				name: e.stem
 			}), t = [];
 		};
-		for (let n of e) t.length > 0 && n.timeMs - t[0].timeMs > ie && r(), t.push(n);
+		for (let n of e) t.length > 0 && n.timeMs - t[0].timeMs > ae && r(), t.push(n);
 		r();
 	}
-	return n.sort(oe);
+	return n.sort(se);
 }
-function ce(e, { maxGapMs: t, minFrames: n }) {
+function F(e, { maxGapMs: t, minFrames: n }) {
 	let r = [], i = [];
 	for (let n of e) {
 		let e = i[i.length - 1];
@@ -436,7 +445,7 @@ function ce(e, { maxGapMs: t, minFrames: n }) {
 	}
 	return i.length > 0 && r.push(i), r.filter((e) => e.length >= n).sort((e, t) => P(e[0], t[0]));
 }
-function le(e, t, n) {
+function I(e, t, n) {
 	let r = [], i = [];
 	for (let a of e) {
 		let e = i[i.length - 1];
@@ -448,12 +457,12 @@ function le(e, t, n) {
 	}
 	return i.length > 0 && r.push(i), r;
 }
-function F(e, { minFrames: t, maxFrames: n }) {
+function L(e, { minFrames: t, maxFrames: n }) {
 	return e.filter((e) => e.length >= t && e.length <= n);
 }
 //#endregion
 //#region src/time.ts
-function I(e) {
+function R(e) {
 	let t = [
 		e.cameraMake,
 		e.cameraModel,
@@ -461,28 +470,28 @@ function I(e) {
 	].map((e) => (e ?? "").trim().toLowerCase());
 	return t.every((e) => e === "") ? "" : t.join("|");
 }
-function L(e) {
+function z(e) {
 	return e - new Date(e).getTimezoneOffset() * 6e4;
 }
 //#endregion
 //#region src/engine.ts
-var R = 4e3, z = 16, B = 4;
-function V(e) {
+var B = 4e3, V = 16, H = 4;
+function U(e) {
 	let t = e.lastIndexOf(".");
 	return t < 0 ? e : e.slice(0, t);
 }
-function H(e, t) {
+function W(e, t) {
 	if (e.copyOf) return null;
 	let n = t.captureTime(e.exif);
 	return n === null ? null : {
 		id: e.id,
-		camera: I(e.exif),
+		camera: R(e.exif),
 		timeMs: n,
-		stem: `${e.folder}/${V(e.filename)}`.toLowerCase(),
+		stem: `${e.folder}/${U(e.filename)}`.toLowerCase(),
 		raw: t.isRaw(e.filename)
 	};
 }
-async function U(e, t, n, r, i) {
+async function le(e, t, n, r, i) {
 	let a = 0, o = 0;
 	return await Promise.all(Array.from({ length: Math.min(t, e.length) }, async () => {
 		for (; a < e.length;) {
@@ -495,21 +504,21 @@ async function U(e, t, n, r, i) {
 async function ue(e, t) {
 	let n = /* @__PURE__ */ new Map(), r = [];
 	for (let t = 0; t < e.photos.length; t++) {
-		if (t > 0 && t % R === 0) {
+		if (t > 0 && t % B === 0) {
 			if (e.cancelled()) return null;
 			await e.yieldToUi();
 		}
 		let i = e.photos[t];
 		n.set(i.id, i);
-		let a = H(i, e);
+		let a = W(i, e);
 		a && r.push(a);
 	}
 	if (e.cancelled()) return null;
-	let i = ce(se(r), {
+	let i = F(ce(r), {
 		maxGapMs: t.maxGapMs,
 		minFrames: t.minFrames
 	}), a = i.flat(), o = /* @__PURE__ */ new Map(), s = 0;
-	if (e.onProgress(0, a.length), !await U(a, B, z, e, async (t) => {
+	if (e.onProgress(0, a.length), !await le(a, H, V, e, async (t) => {
 		let r = n.get(t.id);
 		o.set(t.id, r ? await e.analyze(r) : null), e.onProgress(++s, a.length);
 	})) return null;
@@ -517,7 +526,7 @@ async function ue(e, t) {
 		let n = o.get(e.id), r = o.get(t.id);
 		return n && r ? j(n.signature, r.signature) : null;
 	};
-	return F(i.flatMap((e) => le(e, c, t.maxSceneDistance)), {
+	return L(i.flatMap((e) => I(e, c, t.maxSceneDistance)), {
 		minFrames: t.minFrames,
 		maxFrames: t.maxFrames
 	}).map((e) => de(e, n, o));
@@ -549,7 +558,7 @@ function de(t, n, i) {
 }
 //#endregion
 //#region src/settings.ts
-var W = {
+var G = {
 	off: 64,
 	relaxed: 28,
 	normal: 20,
@@ -609,22 +618,22 @@ var W = {
 		]
 	}
 ];
-function G(e, t) {
+function K(e, t) {
 	return Number.isFinite(e) ? e : t;
 }
 function pe(e) {
-	let t = G(e("maxGapSeconds", 1), 1), n = Math.max(2, Math.round(G(e("minFrames", 3), 3))), r = Math.max(n, Math.round(G(e("maxFrames", 120), 120)));
+	let t = K(e("maxGapSeconds", 1), 1), n = Math.max(2, Math.round(K(e("minFrames", 3), 3))), r = Math.max(n, Math.round(K(e("maxFrames", 120), 120)));
 	return {
 		maxGapMs: Math.max(1, Math.round(t * 1e3)),
 		minFrames: n,
 		maxFrames: r,
-		maxSceneDistance: W[e("sceneGuard", "normal")] ?? W.normal
+		maxSceneDistance: G[e("sceneGuard", "normal")] ?? G.normal
 	};
 }
 //#endregion
 //#region src/session.ts
-var K = "burst-detection", q = `${K}.only-bursts`, J = `${K}.sort`;
-function me(e) {
+var q = "burst-detection", me = `${q}.only-bursts`, J = `${q}.sort`;
+function he(e) {
 	let t = e.stores.useCatalogStore, n = e.stores.create()(() => ({
 		busy: !1,
 		progress: null,
@@ -644,7 +653,11 @@ function me(e) {
 		}), h.map;
 	}, _ = (e) => g().get(e), v = re({
 		readPreview: (t) => e.catalog.readPreview(t),
-		decode: ne
+		decode: ne,
+		contentsOf: ({ id: e }) => {
+			let t = g().get(e);
+			return t && ie(t);
+		}
 	}), y = ee({
 		flagOf: (e) => g().get(e)?.flag ?? "none",
 		applyFlag: (e, n) => t.getState().applyFlag(e, n),
@@ -654,11 +667,11 @@ function me(e) {
 	function x() {
 		let { bursts: t, index: r, onlyBursts: i } = n.getState();
 		e.registerGridFilter({
-			id: q,
+			id: me,
 			test: i ? (e) => r.has(e.id) : () => !0,
 			reads: i ? ["id"] : []
 		});
-		let a = p(f(t), (t) => e.library.captureTimeMs(t.exif) ?? L(t.dateCreated));
+		let a = p(f(t), (t) => e.library.captureTimeMs(t.exif) ?? z(t.dateCreated));
 		e.registerLibrarySort({
 			id: J,
 			label: "Burst",
@@ -831,23 +844,23 @@ function me(e) {
 }
 //#endregion
 //#region src/index.tsx
-var Y = `${K}.panel`, X = `${K}.badge`, Z = `${K}.scan`, Q = {
-	select: `${K}.menu-select`,
-	keep: `${K}.menu-keep`,
-	stack: `${K}.menu-stack`
+var Y = `${q}.panel`, X = `${q}.badge`, Z = `${q}.scan`, Q = {
+	select: `${q}.menu-select`,
+	keep: `${q}.menu-keep`,
+	stack: `${q}.menu-stack`
 }, $ = null;
-function he(e) {
+function ge(e) {
 	g(e);
-	let t = me(e);
+	let t = he(e);
 	$ = t;
 	function n({ photo: n }) {
-		let r = t.store((e) => e.index.get(n.id));
+		let r = t.store((e) => e.index.get(n.id)), i = e.i18n.useT();
 		if (!r) return null;
-		let { ThumbnailBadge: i } = e.components, a = e.i18n.useT(), o = {
+		let { ThumbnailBadge: a } = e.components, o = {
 			position: r.position,
 			count: r.count
-		}, s = r.keeper ? a("Frame {position} of a {count}-frame burst: the frame to keep", o) : a("Frame {position} of a {count}-frame burst", o);
-		return /* @__PURE__ */ m.createElement(i, { title: s }, r.keeper ? `★ ${r.position}/${r.count}` : `${r.position}/${r.count}`);
+		}, s = r.keeper ? i("Frame {position} of a {count}-frame burst: the frame to keep", o) : i("Frame {position} of a {count}-frame burst", o);
+		return /* @__PURE__ */ m.createElement(a, { title: s }, r.keeper ? `★ ${r.position}/${r.count}` : `${r.position}/${r.count}`);
 	}
 	let r = (e) => [...new Set(e.map((e) => t.burstOf(e)).filter((e) => e !== void 0))], i = (e) => r(e).length > 0, a = (e, t) => {
 		let [n] = r(e);
@@ -918,10 +931,10 @@ function he(e) {
 		fields: fe
 	});
 }
-function ge() {
+function _e() {
 	$?.dispose(), $ = null;
 }
 //#endregion
-export { X as BADGE_ID, Z as KEYBINDING_ID, Q as MENU_IDS, Y as PANEL_ID, he as activate, ge as deactivate };
+export { X as BADGE_ID, Z as KEYBINDING_ID, Q as MENU_IDS, Y as PANEL_ID, ge as activate, _e as deactivate };
 
 //# sourceMappingURL=index.js.map

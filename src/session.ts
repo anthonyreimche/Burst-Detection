@@ -6,6 +6,7 @@
 
 import { createActions, type Actions } from "./actions";
 import { createAnalyzer, decodeToGray, type Analyzer } from "./analyze";
+import { previewContents } from "./contents";
 import { scanBursts, type Burst, type EnginePhoto } from "./engine";
 import { buildIndex, burstSortKeys, carryChoices, compareByBurst, effectiveKeeper, followSay, memberIds, type BurstInfo, type KeeperChoices, type Say } from "./model";
 import type { AppStore, CatalogPhoto, FlagStatus, SafelightAPI } from "./safelight";
@@ -95,7 +96,14 @@ export function createSession(api: SafelightAPI): Session {
 
   const sayOf = (id: string): Say | undefined => photoMap().get(id);
 
-  const analyzer: Analyzer = createAnalyzer({ readPreview: (id) => api.catalog.readPreview(id), decode: decodeToGray });
+  const analyzer: Analyzer<{ id: string }> = createAnalyzer({
+    readPreview: (id) => api.catalog.readPreview(id),
+    decode: decodeToGray,
+    contentsOf: ({ id }) => {
+      const photo = photoMap().get(id);
+      return photo && previewContents(photo);
+    },
+  });
 
   const actions: Actions = createActions({
     flagOf: (id): FlagStatus => photoMap().get(id)?.flag ?? "none",

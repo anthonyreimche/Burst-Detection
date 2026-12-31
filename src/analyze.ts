@@ -10,14 +10,21 @@ export interface DecodedGray {
   height: number;
 }
 
-export interface AnalyzerDeps {
+export interface AnalyzerDeps<P> {
   readPreview(photoId: string): Promise<Blob | null>;
   decode(blob: Blob): Promise<DecodedGray>;
+  /** Names what a photo's preview shows, and changes with it (previewContents). */
+  contentsOf(photo: P): string | undefined;
 }
 
-export interface Analyzer {
-  (photo: { id: string }): Promise<Analysis | null>;
+export interface Analyzer<P> {
+  (photo: P): Promise<Analysis | null>;
   clear(): void;
+}
+
+interface Measurement {
+  contents: string | undefined;
+  analysis: Analysis;
 }
 
 /** Decode a preview to brightness at MEASURE_EDGE on its long edge. */
@@ -38,17 +45,18 @@ export async function decodeToGray(blob: Blob): Promise<DecodedGray> {
   }
 }
 
-export function createAnalyzer({ readPreview, decode }: AnalyzerDeps): Analyzer {
-  const measured = new Map<string, Analysis>();
-  const analyze = async (photo: { id: string }): Promise<Analysis | null> => {
+export function createAnalyzer<P extends { id: string }>({ readPreview, decode, contentsOf }: AnalyzerDeps<P>): Analyzer<P> {
+  const measured = new Map<string, Measurement>();
+  const analyze = async (photo: P): Promise<Analysis | null> => {
+    const contents = contentsOf(photo);
     const known = measured.get(photo.id);
-    if (known) return known;
+    if (known && known.contents === contents) return known.analysis;
     const preview = await readPreview(photo.id);
     if (!preview) return null;
     try {
       const { gray, width, height } = await decode(preview);
       const analysis = analyzeGray(gray, width, height);
-      measured.set(photo.id, analysis);
+      measured.set(photo.id, { contents, analysis });
       return analysis;
     } catch {
       return null;

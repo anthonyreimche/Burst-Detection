@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as React from "react";
-import { create } from "zustand";
+import { create, type StoreApi } from "zustand";
 import { captureTimeMs } from "./capture-time";
 import type {
   ButtonProps,
@@ -39,7 +39,10 @@ const TOKEN_NAMES = ["surface0", "surface1", "surface2", "surface3", "surface4",
 
 export const TOKENS = Object.fromEntries(TOKEN_NAMES.map((name) => [name, `var(--${name})`])) as unknown as UITokens;
 
-export function photo(id: string, seconds: number, over: Partial<CatalogPhoto> = {}): CatalogPhoto {
+/** The fields Safelight 3.3.1 adds to a photo whose file it read again. */
+type Reread = { fileRevision?: string; fileModified?: number };
+
+export function photo(id: string, seconds: number, over: Partial<CatalogPhoto> & Reread = {}): CatalogPhoto {
   const t = new Date(Date.UTC(2026, 10, 21, 14, 0, 0) + seconds * 1000);
   const p = (n: number) => String(n).padStart(2, "0");
   return {
@@ -75,6 +78,9 @@ export interface Rig {
   calls: string[];
   /** Every file name the extension asked api.library.isRawName about. */
   rawAsked: string[];
+  /** Every photo whose preview the extension read, in order. */
+  previewReads: string[];
+  catalog: Pick<StoreApi<{ photos: CatalogPhoto[] }>, "getState" | "setState">;
   /** Answer to the next confirmation dialogue. */
   confirm: { answer: boolean; asked: ConfirmDialogOptions[]; onAsk?: () => void };
   /** Hold every preview read until the returned function is called. */
@@ -106,7 +112,7 @@ export const locale = (code: string): Record<string, Message> => JSON.parse(read
 /** In English the extension shows its keys, but for the plural forms en.json gives. */
 export function fakeApi(
   photos: CatalogPhoto[] = [],
-  { language = "en", messages = language === "en" ? locale("en") : {} }: { language?: string; messages?: Record<string, Message> } = {},
+  { language = "en", messages = language === "en" ? locale("en") : {}, safelight = "3.3.1" }: { language?: string; messages?: Record<string, Message>; safelight?: "3.2.11" | "3.3.1" } = {},
 ): Rig {
   const asked = new Set<string>();
   const t = (key: string, values?: Values): string => {
@@ -122,6 +128,7 @@ export function fakeApi(
   const sorts: LibrarySortContribution[] = [];
   const calls: string[] = [];
   const rawAsked: string[] = [];
+  const previewReads: string[] = [];
   const confirm: Rig["confirm"] = { answer: true, asked: [] };
   const gate: { promise: Promise<void> | null } = { promise: null };
   let values: Record<string, unknown> = {};
@@ -206,11 +213,14 @@ export function fakeApi(
     },
     stores: { useCatalogStore: catalog, useUIStore: ui, create },
     catalog: {
-      readPreview: async () => {
+      readPreview: async (id: string) => {
+        previewReads.push(id);
         if (gate.promise) await gate.promise;
         return new Blob(["preview"]);
       },
       requestThumbnail: (id: string) => void calls.push(`thumbnail ${id}`),
+      // As core's, from 3.3.1.
+      contentsRevision: safelight === "3.2.11" ? undefined : ({ fileRevision }: Reread) => (fileRevision?.includes(".") ? fileRevision : undefined),
       // As core's: a new stack of the photos, its cover marked.
       setStack: async (ids: string[], opts?: { cover?: string }) => {
         calls.push(`stack ${ids.join(",")} cover ${opts?.cover}`);
@@ -236,7 +246,7 @@ export function fakeApi(
     navigation: { goTo: (module: string) => void calls.push(`goto ${module}`) },
     i18n: {
       t,
-      useT: () => t,
+      useT: () => React.useCallback(t, []),
       language: () => language,
       useLanguage: () => language,
       onChange: () => () => {},
@@ -273,6 +283,8 @@ export function fakeApi(
     sorts,
     calls,
     rawAsked,
+    previewReads,
+    catalog,
     confirm,
     hold: () => {
       let release!: () => void;

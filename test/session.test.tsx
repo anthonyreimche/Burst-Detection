@@ -5,7 +5,7 @@
 
 import * as React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BADGE_ID, MENU_IDS, PANEL_ID, activate, deactivate } from "../src/index";
 import { COVER_SETTLE_MS, FILTER_ID, SORT_ID } from "../src/session";
 import { fakeApi, photo, type Rig } from "./support/fake-api";
@@ -30,6 +30,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   deactivate();
 });
 
@@ -93,6 +94,26 @@ describe("a scan", () => {
     expect(rig.calls).toContain(`sort ${SORT_ID} asc`);
   });
 
+  it("measures a frame again when its file was saved over since the last scan, and no other", async () => {
+    const pixels = { data: new Uint8ClampedArray(64 * 48 * 4).fill(128) };
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 64, height: 48, close: () => undefined }));
+    vi.stubGlobal("OffscreenCanvas", class {
+      getContext = () => ({ drawImage: () => undefined, getImageData: () => pixels });
+    });
+    await scanned();
+    const again = async () => {
+      rig.previewReads.length = 0;
+      fireEvent.click(screen.getByRole("button", { name: /Find bursts/ }));
+      await waitFor(() => expect(screen.getByRole("button", { name: /Find bursts/ })).toBeTruthy());
+      return [...rig.previewReads];
+    };
+    expect(await again()).toEqual([]);
+    const saved = { fileRevision: "c7028d94d949fde5.mybb2eqc", fileModified: 1 };
+    rig.catalog.setState((s) => ({ photos: s.photos.map((p) => (p.id === "b" ? { ...p, ...saved } : p)) }));
+    expect(await again()).toEqual(["b"]);
+    expect(await again()).toEqual([]);
+  });
+
   it("badges burst members only", async () => {
     await scanned();
     const Badge = rig.badges.find((b) => b.id === BADGE_ID)!.component;
@@ -102,6 +123,17 @@ describe("a scan", () => {
     expect(container.textContent).toBe("★\u00a01/3");
     rerender(<Badge photo={photos[3]} />);
     expect(container.textContent).toBe("");
+  });
+
+  it("badges a photo already in the grid when a scan finds it in a burst", async () => {
+    rig = fakeApi(photos);
+    activate(rig.api);
+    const Badge = rig.badges.find((b) => b.id === BADGE_ID)!.component;
+    const { container } = render(<Badge photo={photos[1]} />);
+    const Panel = rig.panels[0].component;
+    render(<Panel />);
+    fireEvent.click(screen.getByRole("button", { name: /Find bursts/ }));
+    await waitFor(() => expect(container.textContent).toBe("2/3"));
   });
 
   it("keeps the keeper's badge on one line however large the text: the star and the place never part", async () => {
