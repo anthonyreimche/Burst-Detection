@@ -14,6 +14,8 @@ Safelight doesn't keep the drive mode or the camera's image number, so detection
 
 Open the **Burst Detection** panel in the Library (View menu) and press **Find bursts** (or Ctrl+Alt+B). It groups the whole catalogue from the EXIF alone, then measures only the frames that could be in a burst, a few at a time, so the window stays usable on a large catalogue. **Stop** cancels a scan. If photos are imported or removed afterwards, the panel says the Library has changed; find bursts again to bring it up to date. Finding bursts again keeps the frames you chose to keep, wherever those frames are still in a burst. If two bursts you chose in become one, say after a scene split is turned off, the new burst goes back to its suggestion, since either choice could be the one you meant.
 
+![Burst Detection finds two bursts in a folder of heron photos and hides the frames that belong to none.](media/clip-find.webp)
+
 The bursts found and the frames you chose last only while the project is open: after reopening it, find bursts again, and each burst starts from its suggestion. Flags set with **Keep best** are in the catalogue, so they stay, and a frame flagged pick is suggested again.
 
 - Each burst shows its frames, with a ★ on the suggested keeper; its tooltip says why it's suggested (your pick, your top rating, or the sharpest, best exposed frame). Click another frame to keep that one instead; its tooltip then says it's your choice. Clicking the suggested frame goes back to the suggestion, which keeps following your flags and ratings. Double-click a frame to open it in Develop; that leaves the keeper, and any stack, as they were. With a frame focused, Enter opens it in Develop too.

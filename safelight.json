@@ -1,9 +1,14 @@
 {
   "id": "burst-detection",
   "name": "Burst Detection",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Find bursts in your Library, frames shot in quick succession, and suggest the sharpest, best exposed frame of each. Show only bursts, sort them together, stack a burst behind its best frame, or flag the rest as rejects.",
   "icon": "https://cdn.jsdelivr.net/gh/anthonyreimche/Burst-Detection@main/media/icon-2.jpg",
+  "screenshots": [
+    "https://cdn.jsdelivr.net/gh/anthonyreimche/Burst-Detection@main/media/still.webp",
+    "https://cdn.jsdelivr.net/gh/anthonyreimche/Burst-Detection@main/media/clip-find.webp",
+    "https://cdn.jsdelivr.net/gh/anthonyreimche/Burst-Detection@main/media/panel.webp"
+  ],
   "author": "Anthony Reimche",
   "main": "dist/index.js",
   "license": "GPL-3.0-or-later",
